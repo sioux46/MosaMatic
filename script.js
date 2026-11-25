@@ -30,6 +30,27 @@ let animPhase = 1;
 let animFlage = true;
 // vidéo
 
+// Tirage pondéré parmi les pièces qui peuvent réellement être placées.
+function chooseWeightedPiece(pieces, grid, y, x, H, L) {
+    const candidates = pieces.filter(p => p.weight > 0 &&
+        canPlace(grid, y, x, p.h, p.w, H, L));
+    const total = candidates.reduce((sum, p) => sum + p.weight, 0);
+    if (!total) return null;
+    let draw = Math.random() * total;
+    for (const p of candidates) {
+        draw -= p.weight;
+        if (draw < 0) return p;
+    }
+    return candidates[candidates.length - 1];
+}
+
+function updateWeightControls() {
+    $('#weightControls').toggle($('#weighting').prop('checked'));
+    for (let i = 1; i <= 4; i++) {
+        $('#weightValue' + i).text($('#weight' + i).val());
+    }
+}
+
 function generateMosaicGrid() {
 
     let H = parseInt($('#height').val());
@@ -47,14 +68,30 @@ function generateMosaicGrid() {
         { w: 1, h: 2, class: 'c4' },
     ];
 
+    const weighting = $('#weighting').prop('checked');
+    if (weighting) {
+        pieces.forEach((p, i) => {
+            p.weight = $('#tilec' + (i + 1)).prop('checked')
+                ? Number($('#weight' + (i + 1)).val()) : 0;
+        });
+    }
+
     let grid = Array.from({ length: H }, () => Array(L).fill(null));
     let pieceGrid = Array.from({ length: H }, () => Array(L).fill(null));
     let pieceId = 0;
     for (let i = 0; i < H; i++) {
         for (let j = 0; j < L; j++) {
             if (grid[i][j] !== null) continue;
-            let piece = pieces[Math.floor(Math.random() * pieces.length)];
+            let piece = weighting
+                ? chooseWeightedPiece(pieces, grid, i, j, H, L)
+                : pieces[Math.floor(Math.random() * pieces.length)];
             pieceId++;
+            if (!piece) {
+                // Cellule vide : aucune forme autorisée ne tient ici.
+                grid[i][j] = 'c0';
+                pieceGrid[i][j] = pieceId;
+                continue;
+            }
             if (canPlace(grid, i, j, piece.h, piece.w, H, L)) {
                 placePiece(grid, i, j, piece.h, piece.w, piece.class);
                 placePiece(pieceGrid, i, j, piece.h, piece.w, pieceId);
@@ -70,8 +107,11 @@ function generateMosaicGrid() {
 function renderGrid(grid, H, L, colors, pieceGrid) {
     let html = `<div id="mosaicGridOverlay"></div>
                 <div id="mosaic" style="grid-template-columns: repeat(${L}, 1fr);">`;
+    const shades = new Map();
     grid.flat().forEach((type, i) => {
-        html += `<div class="tile ${type}" data-piece-id="${pieceGrid[Math.floor(i / L)][i % L]}" style="background-color:${colors[type]};  aspect-ratio: 1;"></div>`;
+        const id = pieceGrid[Math.floor(i / L)][i % L];
+        if (!shades.has(id)) shades.set(id, Math.random() * 2 - 1);
+        html += `<div class="tile ${type}" data-piece-id="${id}" data-nuance="${shades.get(id)}" style="background-color:${colors[type] || "transparent"}; ${type === "c0" ? "visibility:hidden;" : ""} aspect-ratio: 1;"></div>`;
     });
     html += '</div>';
 
@@ -92,6 +132,7 @@ function renderGrid(grid, H, L, colors, pieceGrid) {
     });
 
     updateTileBorders();
+    updateNuances();
 
     // tiles visibility
     if ( $("#tilec1")[0].checked )  $(".tile.c1").css("visibility", "visible");
@@ -254,15 +295,26 @@ function changeRadius(val) {
   }
 }
 
+// Une variation stable par pièce, du noir vers le blanc.
+function nuanceColor(hex, variation, intensity) {
+  const n = parseInt(hex.slice(1), 16);
+  const amount = Math.min(1, Math.abs(variation) * intensity / 100);
+  const target = variation < 0 ? 0 : 255;
+  const channels = [n >> 16 & 255, n >> 8 & 255, n & 255];
+  return `rgb(${channels.map(c => Math.round(c + (target - c) * amount)).join(',')})`;
+}
+
 function changeColor(color, val) {
-  let tiles = $(".tile");
-  let rgb;
-  for ( let t of tiles ) {
-    if ( $(t).hasClass(color) ) {
-      rgb = hexToRgb(val);
-      $(t).css("background-color", rgb);
-    }
-  }
+  const intensity = $('#nuances').prop('checked') ? Number($('#nuanceIntensity').val()) : 0;
+  document.querySelectorAll('#mosaic .tile.' + color).forEach(tile => {
+    tile.style.backgroundColor = nuanceColor(val, Number(tile.dataset.nuance || 0), intensity);
+  });
+}
+
+function updateNuances() {
+  $('#nuanceIntensity').prop('disabled', !$('#nuances').prop('checked'));
+  $('#nuanceValue').text($('#nuanceIntensity').val() + ' %');
+  for (let i = 1; i <= 4; i++) changeColor('c' + i, $('#color' + i).val());
 }
 
 //////                    convert rgb <--> hexa
@@ -485,6 +537,14 @@ function loadForm(name) {
   //refreshSaveSelect();
   const data = JSON.parse(saved);
   $("#fusion").prop("checked", data.fusion ?? true);
+  $("#nuances").prop("checked", data.nuances ?? false);
+  $("#nuanceIntensity").val(data.nuanceIntensity ?? 25);
+
+  $('#weighting').prop('checked', data.weighting ?? false);
+  for (let i = 1; i <= 4; i++) {
+    $('#weight' + i).val(data['weight' + i] ?? 25);
+  }
+  updateWeightControls();
 
   Object.keys(data).forEach(id => {
     const input = document.getElementById(id);
@@ -772,6 +832,19 @@ $(document).ready(function () {
   });
 
 ////// color
+  $(document).on("input change", "#nuances, #nuanceIntensity", updateNuances);
+  $(document).on("change", "#weighting", function () {
+    updateWeightControls();
+    scheduleUpdate();
+  });
+  $(document).on("input change", "#weight1, #weight2, #weight3, #weight4", function () {
+    updateWeightControls();
+    if ($('#weighting').prop('checked')) scheduleUpdate();
+  });
+  $(document).on("change", "#tilec1, #tilec2, #tilec3, #tilec4", function () {
+    if ($('#weighting').prop('checked')) scheduleUpdate();
+  });
+  updateWeightControls();
   $(document).on("input", "#color1", function(e) {
     changeColor("c1", this.value);
   });
