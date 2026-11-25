@@ -30,6 +30,73 @@ let animPhase = 1;
 let animFlage = true;
 // vidéo
 
+// Les coordonnées sont exprimées en cellules, indépendamment du zoom.
+let lockedPieces = [];
+let renderedLocks = new Map();
+
+function refreshLockMarkers() {
+    $('#lockMarkers').remove();
+    $('#lockCount').text(lockedPieces.length + ' pièce(s) verrouillée(s)');
+    $('#lockControls').toggle($('#locking').prop('checked') || lockedPieces.length > 0);
+    const container = document.getElementById('mosaicContainer');
+    const tiles = document.querySelectorAll('#mosaic .tile');
+    if (!tiles.length || !lockedPieces.length) return;
+    const layer = document.createElement('div');
+    layer.id = 'lockMarkers';
+    layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:5;';
+    container.appendChild(layer);
+    const origin = layer.getBoundingClientRect();
+    const bounds = new Map();
+    for (const tile of tiles) {
+        if (tile.dataset.locked !== 'true') continue;
+        const r = tile.getBoundingClientRect(), id = tile.dataset.pieceId;
+        const b = bounds.get(id);
+        bounds.set(id, b ? [Math.min(b[0],r.left),Math.min(b[1],r.top),Math.max(b[2],r.right),Math.max(b[3],r.bottom)] : [r.left,r.top,r.right,r.bottom]);
+    }
+    for (const b of bounds.values()) {
+        const marker = document.createElement('div');
+        marker.style.cssText = `position:absolute;left:${b[0]-origin.left}px;top:${b[1]-origin.top}px;width:${b[2]-b[0]}px;height:${b[3]-b[1]}px;box-shadow:inset 0 0 0 2px #f5c542;display:flex;align-items:center;justify-content:center;overflow:hidden;color:white;text-shadow:0 1px 3px black;font-size:12px;`;
+        marker.textContent = '🔒';
+        layer.appendChild(marker);
+    }
+}
+
+function togglePieceLock(event) {
+    const tiles = Array.from(document.querySelectorAll('#mosaic .tile'));
+    const tile = tiles.find(t => {
+        const r = t.getBoundingClientRect();
+        return getComputedStyle(t).visibility !== 'hidden' && event.clientX >= r.left && event.clientX < r.right && event.clientY >= r.top && event.clientY < r.bottom;
+    });
+    if (!tile || tile.classList.contains('c0')) return;
+    const id = tile.dataset.pieceId;
+    const group = tiles.filter(t => t.dataset.pieceId === id);
+    if (tile.dataset.locked === 'true') {
+        const lock = renderedLocks.get(Number(id));
+        lockedPieces = lockedPieces.filter(p => p !== lock);
+        renderedLocks.delete(Number(id));
+        group.forEach(t => delete t.dataset.locked);
+        updateNuances();
+    } else {
+        const L = Number(getComputedStyle(document.documentElement).getPropertyValue('--cols'));
+        const indices = group.map(t => tiles.indexOf(t));
+        const xs = indices.map(i => i % L), ys = indices.map(i => Math.floor(i / L));
+        const x = Math.min(...xs), y = Math.min(...ys);
+        const lock = {x,y,w:Math.max(...xs)-x+1,h:Math.max(...ys)-y+1,type:tile.classList[1],shade:Number(tile.dataset.nuance),color:tile.style.backgroundColor};
+        lockedPieces.push(lock);
+        renderedLocks.set(Number(id), lock);
+        group.forEach(t => t.dataset.locked = 'true');
+    }
+    refreshLockMarkers();
+}
+
+function unlockAllPieces() {
+    lockedPieces = [];
+    renderedLocks.clear();
+    document.querySelectorAll('#mosaic .tile[data-locked]').forEach(t => delete t.dataset.locked);
+    updateNuances();
+    refreshLockMarkers();
+}
+
 // Tirage pondéré parmi les pièces qui peuvent réellement être placées.
 function chooseWeightedPiece(pieces, grid, y, x, H, L) {
     const candidates = pieces.filter(p => p.weight > 0 &&
@@ -79,6 +146,15 @@ function generateMosaicGrid() {
     let grid = Array.from({ length: H }, () => Array(L).fill(null));
     let pieceGrid = Array.from({ length: H }, () => Array(L).fill(null));
     let pieceId = 0;
+    renderedLocks = new Map();
+    lockedPieces = lockedPieces.filter(p => {
+        if (!p || ![p.x,p.y,p.w,p.h].every(Number.isInteger) || p.x < 0 || p.y < 0 || !pieces.some(q => q.class === p.type && q.w === p.w && q.h === p.h) || !canPlace(grid,p.y,p.x,p.h,p.w,H,L)) return false;
+        const id = ++pieceId;
+        placePiece(grid,p.y,p.x,p.h,p.w,p.type);
+        placePiece(pieceGrid,p.y,p.x,p.h,p.w,id);
+        renderedLocks.set(id,p);
+        return true;
+    });
     for (let i = 0; i < H; i++) {
         for (let j = 0; j < L; j++) {
             if (grid[i][j] !== null) continue;
@@ -110,8 +186,9 @@ function renderGrid(grid, H, L, colors, pieceGrid) {
     const shades = new Map();
     grid.flat().forEach((type, i) => {
         const id = pieceGrid[Math.floor(i / L)][i % L];
-        if (!shades.has(id)) shades.set(id, Math.random() * 2 - 1);
-        html += `<div class="tile ${type}" data-piece-id="${id}" data-nuance="${shades.get(id)}" style="background-color:${colors[type] || "transparent"}; ${type === "c0" ? "visibility:hidden;" : ""} aspect-ratio: 1;"></div>`;
+        const lock = renderedLocks.get(id);
+        if (!shades.has(id)) shades.set(id, lock ? lock.shade : Math.random() * 2 - 1);
+        html += `<div class="tile ${type}" data-piece-id="${id}" ${lock ? 'data-locked="true"' : ''} data-nuance="${shades.get(id)}" style="background-color:${colors[type] || "transparent"}; ${type === "c0" ? "visibility:hidden;" : ""} aspect-ratio: 1;"></div>`;
     });
     html += '</div>';
 
@@ -144,6 +221,10 @@ function renderGrid(grid, H, L, colors, pieceGrid) {
     if ( $("#tilec4")[0].checked )  $(".tile.c4").css("visibility", "visible");
     else $(".tile.c4").css("visibility", "hidden");
 
+    for (const tile of document.querySelectorAll('#mosaic .tile[data-locked]')) {
+        tile.style.backgroundColor = renderedLocks.get(Number(tile.dataset.pieceId)).color;
+        tile.style.visibility = 'visible';
+    }
     // Applique le cadre si nécessaire
     let bord = $("#mosaic").css("border-width");
     $("#mosaic, #mosaicGridOverlay").css("border", bord + " solid " + $("#frameColor").val());
@@ -173,6 +254,7 @@ function renderGrid(grid, H, L, colors, pieceGrid) {
     document.documentElement.style.setProperty('--box-rgba', boxRgba);
     document.documentElement.style.setProperty('--grid-offset-x', -calTilePx(1) + "px"); // '-1px');
     document.documentElement.style.setProperty('--grid-offset-y', -calTilePx(1) + "px"); // '-1px');
+    refreshLockMarkers();
 }
 ////////////////////////////////// E N D renderGrid
 
@@ -307,6 +389,7 @@ function nuanceColor(hex, variation, intensity) {
 function changeColor(color, val) {
   const intensity = $('#nuances').prop('checked') ? Number($('#nuanceIntensity').val()) : 0;
   document.querySelectorAll('#mosaic .tile.' + color).forEach(tile => {
+    if (tile.dataset.locked === "true") return;
     tile.style.backgroundColor = nuanceColor(val, Number(tile.dataset.nuance || 0), intensity);
   });
 }
@@ -398,7 +481,7 @@ function animagic() {
     if ( !animFlage ) animPhase++;
     animFlage = !animFlage;
     let tileTipe = "#tilec" + phase;
-    $(tileTipe).trigger("click"); // hide/display tiles
+    if (!lockedPieces.length) $(tileTipe).trigger("click"); // préserver les pièces verrouillées
   }, time);
 }
 
@@ -523,6 +606,7 @@ function saveForm(name) {
     }
   });
 
+  data.lockedPieces = lockedPieces;
   localStorage.setItem('mosaic_' + name, JSON.stringify(data));
   if ( name != "_auto" ) alert(name + '" enregistrée');
 }
@@ -536,6 +620,8 @@ function loadForm(name) {
   }
   //refreshSaveSelect();
   const data = JSON.parse(saved);
+  lockedPieces = Array.isArray(data.lockedPieces) ? data.lockedPieces : [];
+  $("#locking").prop("checked", data.locking ?? false);
   $("#fusion").prop("checked", data.fusion ?? true);
   $("#nuances").prop("checked", data.nuances ?? false);
   $("#nuanceIntensity").val(data.nuanceIntensity ?? 25);
@@ -757,7 +843,10 @@ $(document).ready(function () {
 ///////////////////
   $("#btnMosaMagic").on("click", () => { $("#submit").trigger("click"); });
 
-  $("#mosaicContainer").on("click", () => {
+  $('#locking').on('change', refreshLockMarkers);
+  $('#unlockAll').on('click', unlockAllPieces);
+  $("#mosaicContainer").on("click", (event) => {
+    if ($('#locking').prop('checked')) { togglePieceLock(event); return; }
     if ( $("#anim")[0].checked ) $("#anim").trigger("click");
     else $("#submit").trigger("click");
   });
@@ -767,7 +856,7 @@ $(document).ready(function () {
     const node = document.getElementById("mosaicContainer");
 
     // to .png
-    domtoimage.toPng(node)
+    domtoimage.toPng(node, {filter: el => el.id !== "lockMarkers"})
     .then(dataUrl => {
       const link = document.createElement("a");
       link.href = dataUrl;
@@ -976,25 +1065,25 @@ $(document).ready(function () {
   $(document).on("input", "#tilec1", function(e) {
     if  ( $("#tilec1")[0].checked )
             $(".c1").css("visibility", "visible");
-    else  $(".c1").css("visibility", "hidden");
+    else  $('.c1:not([data-locked="true"])').css("visibility", "hidden");
   });
 
   $(document).on("input", "#tilec2", function(e) {
     if  ( $("#tilec2")[0].checked )
             $(".c2").css("visibility", "visible");
-    else  $(".c2").css("visibility", "hidden");
+    else  $('.c2:not([data-locked="true"])').css("visibility", "hidden");
   });
 
   $(document).on("input", "#tilec3", function(e) {
     if  ( $("#tilec3")[0].checked )
             $(".c3").css("visibility", "visible");
-    else  $(".c3").css("visibility", "hidden");
+    else  $('.c3:not([data-locked="true"])').css("visibility", "hidden");
   });
 
   $(document).on("input", "#tilec4", function(e) {
     if  ( $("#tilec4")[0].checked )
             $(".c4").css("visibility", "visible");
-    else  $(".c4").css("visibility", "hidden");
+    else  $('.c4:not([data-locked="true"])').css("visibility", "hidden");
   });
 
   $(document).on("input", "#rogner", function(e) {
@@ -1079,7 +1168,7 @@ $(document).on("input", "#backColor", function(e) {
 
   //              P R I N T    mosaic
   $("#exportBtn").click(function () {
-      html2canvas(document.querySelector("#mosaicContainer")).then(canvas => {
+      html2canvas(document.querySelector("#mosaicContainer"), {ignoreElements: el => el.id === "lockMarkers"}).then(canvas => {
           let link = document.createElement('a');
           link.href = canvas.toDataURL("image/png");
           link.download = "mosaique.png";
@@ -1122,6 +1211,7 @@ $(document).on("input", "#backColor", function(e) {
     $("#mosaicGridOverlay").css("border-color", "rgba(0,0,0,0)");
 
     $("#magicBlock").css("top", mosaic.height() - $("#mosaicContainer").height() + "px");
+    refreshLockMarkers();
   });
   observer.observe($("#mosaicContainer")[0]);
 
