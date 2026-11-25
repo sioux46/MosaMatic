@@ -48,25 +48,30 @@ function generateMosaicGrid() {
     ];
 
     let grid = Array.from({ length: H }, () => Array(L).fill(null));
+    let pieceGrid = Array.from({ length: H }, () => Array(L).fill(null));
+    let pieceId = 0;
     for (let i = 0; i < H; i++) {
         for (let j = 0; j < L; j++) {
             if (grid[i][j] !== null) continue;
             let piece = pieces[Math.floor(Math.random() * pieces.length)];
+            pieceId++;
             if (canPlace(grid, i, j, piece.h, piece.w, H, L)) {
                 placePiece(grid, i, j, piece.h, piece.w, piece.class);
+                placePiece(pieceGrid, i, j, piece.h, piece.w, pieceId);
             } else {
                 grid[i][j] = 'c1';
+                pieceGrid[i][j] = pieceId;
             }
         }
     }
-    renderGrid(grid, H, L, colors);
+    renderGrid(grid, H, L, colors, pieceGrid);
 }
 
-function renderGrid(grid, H, L, colors) {
+function renderGrid(grid, H, L, colors, pieceGrid) {
     let html = `<div id="mosaicGridOverlay"></div>
                 <div id="mosaic" style="grid-template-columns: repeat(${L}, 1fr);">`;
     grid.flat().forEach((type, i) => {
-        html += `<div class="tile ${type}" style="background-color:${colors[type]};  aspect-ratio: 1;"></div>`;
+        html += `<div class="tile ${type}" data-piece-id="${pieceGrid[Math.floor(i / L)][i % L]}" style="background-color:${colors[type]};  aspect-ratio: 1;"></div>`;
     });
     html += '</div>';
 
@@ -86,53 +91,7 @@ function renderGrid(grid, H, L, colors) {
         placeManualPiece(row, col);
     });
 
-    let borderColor = $("#borderColor").val();
-    let borderPix = mosaPix2();
-    let radius = $("#angle").val() + "px";
-
-    //////           start $(".tile").each  /////////////////////
-    $(".tile").each(function (index) {
-      let tile = this;
-      let row = Math.floor(index / L);
-      let col = index % L;
-      let cls = tile.classList[1];
-
-      let borders = {};
-
-      // Vérifie chaque direction (haut, droite, bas, gauche)
-      borders.top = row === 0 || grid[row - 1][col] !== cls;
-      borders.right = col === L - 1 || grid[row][col + 1] !== cls;
-      borders.bottom = row === H - 1 || grid[row + 1][col] !== cls;
-      borders.left = col === 0 || grid[row][col - 1] !== cls;
-
-      // Remember border width
-      $(tile).attr("data-border-top", borders.top);
-      $(tile).attr("data-border-right", borders.right);
-      $(tile).attr("data-border-bottom", borders.bottom);
-      $(tile).attr("data-border-left", borders.left);
-/*
-      if ( $("#tileBorder").get(0).checked ) {
-        if ( H < 20 || L < 20 ) borderPix = "4px";
-        else if ( H < 40 || L < 40 ) borderPix = "3px";
-        else if ( H < 60 || L < 60 ) borderPix = "2px";
-        else if ( H < 120 || L < 120 ) borderPix = "1px";
-        else borderPix = "0px";
-      }
-*/
-      // Applique les bordures si nécessaires
-      tile.style.borderTop = borders.top ? borderPix + " solid " + borderColor : "none";
-      tile.style.borderRight = borders.right ?  borderPix + " solid " + borderColor : "none";
-      tile.style.borderBottom = borders.bottom ?  borderPix + " solid " + borderColor : "none";
-      tile.style.borderLeft = borders.left ?  borderPix + " solid " + borderColor : "none";
-
-      // Coins arrondis
-      tile.style.borderTopLeftRadius = borders.top && borders.left ? radius : "0";
-      tile.style.borderTopRightRadius = borders.top && borders.right ? radius : "0";
-      tile.style.borderBottomLeftRadius = borders.bottom && borders.left ? radius : "0";
-      tile.style.borderBottomRightRadius = borders.bottom && borders.right ? radius : "0";
-
-    }); ///////////////////////////    end $(".tile").each  //////////////////////////////////
-
+    updateTileBorders();
 
     // tiles visibility
     if ( $("#tilec1")[0].checked )  $(".tile.c1").css("visibility", "visible");
@@ -175,6 +134,56 @@ function renderGrid(grid, H, L, colors) {
     document.documentElement.style.setProperty('--grid-offset-y', -calTilePx(1) + "px"); // '-1px');
 }
 ////////////////////////////////// E N D renderGrid
+
+function updateTileBorders() {
+    if (!document.querySelector("#mosaic .tile")) return;
+    const rootStyle = getComputedStyle(document.documentElement);
+    const L = parseInt(rootStyle.getPropertyValue('--cols'), 10);
+    const H = parseInt(rootStyle.getPropertyValue('--rows'), 10);
+    let borderColor = $("#borderColor").val();
+    let borderPix = mosaPix2();
+    let radius = mosaPix($("#angle").val()) + "px";
+    const fusion = $("#fusion").prop("checked");
+    const tiles = document.querySelectorAll("#mosaic .tile");
+    const getKey = tile => fusion ? tile.classList[1] : tile.dataset.pieceId;
+
+    //////           start $(".tile").each  /////////////////////
+    $(".tile").each(function (index) {
+      let tile = this;
+      let row = Math.floor(index / L);
+      let col = index % L;
+      let cls = getKey(tile);
+
+      let borders = {};
+
+      // Vérifie chaque direction (haut, droite, bas, gauche)
+      borders.top = row === 0 || getKey(tiles[index - L]) !== cls;
+      borders.right = col === L - 1 || getKey(tiles[index + 1]) !== cls;
+      borders.bottom = row === H - 1 || getKey(tiles[index + L]) !== cls;
+      borders.left = col === 0 || getKey(tiles[index - 1]) !== cls;
+
+      // Remember border width
+      $(tile).attr("data-border-top", borders.top);
+      $(tile).attr("data-border-right", borders.right);
+      $(tile).attr("data-border-bottom", borders.bottom);
+      $(tile).attr("data-border-left", borders.left);
+
+      // Applique les bordures si nécessaires
+      tile.style.borderTop = borders.top ? borderPix + " solid " + borderColor : "none";
+      tile.style.borderRight = borders.right ?  borderPix + " solid " + borderColor : "none";
+      tile.style.borderBottom = borders.bottom ?  borderPix + " solid " + borderColor : "none";
+      tile.style.borderLeft = borders.left ?  borderPix + " solid " + borderColor : "none";
+
+      // Coins arrondis
+      tile.style.borderTopLeftRadius = borders.top && borders.left ? radius : "0";
+      tile.style.borderTopRightRadius = borders.top && borders.right ? radius : "0";
+      tile.style.borderBottomLeftRadius = borders.bottom && borders.left ? radius : "0";
+      tile.style.borderBottomRightRadius = borders.bottom && borders.right ? radius : "0";
+
+    }); ///////////////////////////    end $(".tile").each  //////////////////////////////////
+
+
+}
 
 function setupManualSelector() {
     let html = `
@@ -347,13 +356,9 @@ function handleDouble() {
     if ( formVisible ) {
        // Masquer colonne gauche avec slide
        $("#col-gauche").slideUp(400, function () {
-           // Une fois le slide terminé, élargir la colonne droite
-           //$("#col-droite").removeClass("col-lg-5").removeClass("col-sm-4").addClass("col-12");
            $("#col-droite")[0].classList.value = "col-12";
        });
    } else {
-       // Rétrécir la colonne droite avant de réafficher la gauche
-       //$("#col-droite").removeClass("col-12").addClass("col-lg-5").addClass("col-sm-4");
        $("#col-droite")[0].classList.value = colDroite;
 
        // Réafficher la colonne gauche
@@ -407,10 +412,6 @@ function setBorderSize() {
 
    //bordure maximale autorisée (reste visible au centre)
    const borderMaxPx = tileSize * 0.45; // 0.45
-
-   // seb bordure max autorisée pour éviter contenu négatif
-   //const borderMaxPx = Math.max( 0, tileSize / 2 - 0.5 );
-   //console.log("borderMaxPx: " + borderMaxPx);
 
    // slider = pourcentage du maximum
    const borderPx = (sliderValue / 100) * borderMaxPx + "px";
@@ -483,6 +484,7 @@ function loadForm(name) {
   }
   //refreshSaveSelect();
   const data = JSON.parse(saved);
+  $("#fusion").prop("checked", data.fusion ?? true);
 
   Object.keys(data).forEach(id => {
     const input = document.getElementById(id);
@@ -659,8 +661,6 @@ function captureFrame() {
     const mosaicRect = getContentBox(mosaic);
     if ( mosaicRect.height > mosaicRect.width ) return val * mosaPixUnit * mosaicRect.width;
     else return val * mosaPixUnit * mosaicRect.height;
-    //if ( mosaic.height() > mosaic.width() ) return val * mosaPixUnit * mosaic.width();
-    //else return val * mosaPixUnit * mosaic.height();
   }
 
   ////// tile pix size unit
@@ -715,28 +715,6 @@ $(document).ready(function () {
       link.click();
     })
     .catch(err => console.error(err));
-/*
-    // to clipboard
-    domtoimage.toBlob(node, { // erreur CSS cross-origin
-      filter: function (node) {
-        return true;
-      }
-    });
-    domtoimage.toBlob(node)
-    .then(function (blob) {
-      return navigator.clipboard.write([
-        new ClipboardItem({
-          "image/png": blob
-        })
-      ]);
-    })
-    .then(function () {
-      console.log("📋 Image copiée dans le presse-papiers");
-    })
-    .catch(function (err) {
-      console.error("Erreur clipboard :", err);
-    });
-*/
   });
 
   // save
@@ -763,69 +741,6 @@ $(document).ready(function () {
     if (!this.value) return;
     deleteSave(this.value);
     this.value = '';
-  });
-
-// gestion double click
-/*
-  $("#mosaicContainer").on("click", function (e) {
-    // Gestion du double-clic desktop (natif)
-    // → e.detail === 2 signifie "2 clics"
-    event.preventDefault();
-    if (e.detail === 2) {
-        handleDouble();
-        return;
-    }
-    // Gestion du double-tap mobile
-    if (tapTimer == null) {
-        tapTimer = setTimeout(() => {
-            tapTimer = null;
-        }, tapDelay);
-    } else {
-        clearTimeout(tapTimer);
-        tapTimer = null;
-        handleDouble();
-    }
-  });
-*/
-
-
-  $(function() {
-    /*var lastUpTime = 0, lastX = 0, lastY = 0;
-    var THRESH_MS = 350, THRESH_PX = 30;
-    var singleTimer = null;
-
-    $('#mosaicContainer').on('pointerup', function(e){
-      var now = Date.now();
-      var x = e.originalEvent.clientX, y = e.originalEvent.clientY;
-      var $el = $(this);
-
-      if (now - lastUpTime < THRESH_MS &&
-          Math.abs(x - lastX) < THRESH_PX &&
-          Math.abs(y - lastY) < THRESH_PX) {
-        clearTimeout(singleTimer);
-        // double detected
-        doubleAction($el, e);
-        lastUpTime = 0;
-      } else {
-        // schedule single
-        lastUpTime = now; lastX = x; lastY = y;
-        clearTimeout(singleTimer);
-        singleTimer = setTimeout(function(){
-          singleAction($el, e);
-          lastUpTime = 0;
-        }, THRESH_MS + 20);
-      }
-    });*/
-
-
-    /*function singleAction($el, e){
-       console.log('single', $el);
-       $("#submit").trigger("click");
-    }
-    function doubleAction($el, e){
-      console.log('double', $el);
-      //handleDouble();
-    }*/
   });
 
   /////////////////////////////////
@@ -1009,12 +924,6 @@ $(document).ready(function () {
     else  $(".c4").css("visibility", "hidden");
   });
 
-/*
-  $(document).on("input", "#frame", function(e) {
-    changeFrame(this.checked);
-  });
-*/
-
   $(document).on("input", "#rogner", function(e) {
     if ( this.checked )
         $("#mosaic, #mosaicGridOverlay").css("overflow", "clip");
@@ -1053,6 +962,10 @@ $(document).on("input", "#backColor", function(e) {
     document.documentElement.style.setProperty('--box-rgba', hexToRgba(boxColor, 1));
   });
 
+  $(document).on("change", "#fusion", function () {
+    updateTileBorders();
+  });
+
   $(document).on("input", "#square", function(e) {
     if ( $("#square")[0].checked && $("#width").val() != $("#height").val() ) {
       if ( Number($("#height").val()) > Number($("#width").val()) ) {
@@ -1069,10 +982,6 @@ $(document).on("input", "#backColor", function(e) {
 //////
 
   ////// box (carreaux)
-  /*$(document).on("input", "#box", function(e) {
-    if ( $("#box")[0].checked ) boxOn();
-    else boxOff();
-  });*/
   $("#box").on("change", function () {
     $("#mosaicGridOverlay").toggle(this.checked);
   });
@@ -1105,12 +1014,6 @@ $(document).on("input", "#backColor", function(e) {
       });
   });
 
-  $("span").click(() => {
-    // window.location = "http://localhost:8888/MosaMatic/";
-    if ( window.location.href.lastIndexOf("8888") == -1 )
-        window.location = "https://www.siouxlog.fr/MosaMagicC/";
-  });
-
   $("#clearBtn").click(() => {
     $("#mosaicContainer").html("");
   });
@@ -1132,12 +1035,9 @@ $(document).on("input", "#backColor", function(e) {
     setBorderSize();
     changeRadius($("#angle").val());
     let mosaic = $("#mosaic");
-    //mosaic.css("border-width", mosaPix($frameSize.val()) + "px");
 
-    //mosaic.css("border-radius", mosaPix($("#frameAngle").val()) + "px");
     $("#mosaic").css("border-radius", mosaPix($("#frameAngle").val()) + "px");
 
-    //mosaic.css("padding", mosaPix($("#paddingSize").val()) + "px");
     document.documentElement.style.setProperty('--grid-line', calTilePx(gridLine) + "px");
     document.documentElement.style.setProperty('--grid-gap', calTilePx(gridGap) + "px");
     boxRgba = hexToRgb($("#boxColor").val());
@@ -1155,10 +1055,5 @@ $(document).on("input", "#backColor", function(e) {
 
   // charger les Menus
   refreshAllMenus();
-
-
-
-  // previous state
-  // loadForm("_auto");
 
 });
