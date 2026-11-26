@@ -1,3 +1,119 @@
+// Palettes prédéfinies (ordre c1, c2, c3, c4)
+const mosaicPalettes = [
+  [
+    "#d05860",
+    "#dccbcc",
+    "#646d82",
+    "#afc1c0"
+  ],
+  [
+    "#e9a9b5",
+    "#f5dfbd",
+    "#a6c8df",
+    "#b7d5bc"
+  ],
+  [
+    "#a64029",
+    "#dfb36a",
+    "#75452d",
+    "#ce792f"
+  ],
+  [
+    "#245b91",
+    "#f1e7cf",
+    "#3a9fa6",
+    "#d5a84b"
+  ],
+  [
+    "#565c61",
+    "#d5cec2",
+    "#8d918b",
+    "#b3a18b"
+  ],
+  [
+    "#294b38",
+    "#b9c99c",
+    "#68865a",
+    "#82704b"
+  ],
+  [
+    "#163c60",
+    "#a6d9df",
+    "#367d9b",
+    "#62b7b4"
+  ],
+  [
+    "#d92732",
+    "#f4f0e5",
+    "#2052a0",
+    "#f5ca30"
+  ],
+  [
+    "#163c39",
+    "#d7b36a",
+    "#22282e",
+    "#e8dfc8"
+  ],
+  [
+    "#b75e45",
+    "#edcfaf",
+    "#864b3c",
+    "#d69b79"
+  ],
+  [
+    "#303030",
+    "#e1e1e1",
+    "#777777",
+    "#aaaaaa"
+  ],
+  [
+    "#ee3983",
+    "#ffe34b",
+    "#5738ce",
+    "#24c5bf"
+  ],
+  [
+    "#a9363d",
+    "#e9e1d2",
+    "#293e50",
+    "#8c9c91"
+  ],
+  [
+    "#8276b1",
+    "#f3d68a",
+    "#718b58",
+    "#ded5c1"
+  ],
+  [
+    "#a35d3c",
+    "#e0b28a",
+    "#456d69",
+    "#67473b"
+  ],
+  [
+    "#252842",
+    "#737ba9",
+    "#484d75",
+    "#b7b5d2"
+  ]
+];
+
+function currentPaletteColors() {
+    return [1, 2, 3, 4].map(i => $('#color' + i).val().toLowerCase());
+}
+
+function syncPaletteSelect() {
+    const colors = currentPaletteColors();
+    const index = mosaicPalettes.findIndex(p => p.every((c, i) => c === colors[i]));
+    $('#paletteSelect').val(index < 0 ? 'custom' : String(index));
+}
+
+function applyPaletteColors(colors) {
+    colors.forEach((color, i) => $('#color' + (i + 1)).val(color));
+    updateNuances();
+    syncPaletteSelect();
+}
+
 let manualMode = false;
 let selectedPiece = { w: 1, h: 1, class: 'c1' };
 let frameColor = "#444444";
@@ -607,6 +723,7 @@ function saveForm(name) {
   });
 
   data.lockedPieces = lockedPieces;
+  data.paletteSelect = $("#paletteSelect").val();
   localStorage.setItem('mosaic_' + name, JSON.stringify(data));
   if ( name != "_auto" ) alert(name + '" enregistrée');
 }
@@ -633,6 +750,7 @@ function loadForm(name) {
   updateWeightControls();
 
   Object.keys(data).forEach(id => {
+    if (id === "paletteSelect") return; // Les couleurs sauvegardées font foi.
     const input = document.getElementById(id);
     if (!input) return;
 
@@ -644,6 +762,7 @@ function loadForm(name) {
     input.dispatchEvent(new Event('change'));
   });
 
+  syncPaletteSelect();
   boxRgba = hexToRgba($("#boxColor").val(),1);
   document.documentElement.style.setProperty('--box-rgba', boxRgba);
 
@@ -838,6 +957,32 @@ function captureFrame() {
 ///////////////////////////////////////////////////////////////////  R  E  A  D  Y  //////
 ///////////////////////////////////////////////////////////////////                 //////
 $(document).ready(function () {
+  $('#paletteSelect').on('change', function () {
+    if (this.value !== 'custom' && mosaicPalettes[Number(this.value)]) {
+      applyPaletteColors(mosaicPalettes[Number(this.value)]);
+    }
+  });
+  $('#paletteRandom').on('click', function () {
+    const current = $('#paletteSelect').val();
+    const choices = mosaicPalettes.filter((p, i) => String(i) !== current);
+    applyPaletteColors(choices[Math.floor(Math.random() * choices.length)]);
+  });
+  $('#paletteShuffle').on('click', function () {
+    const colors = currentPaletteColors();
+    const original = colors.join(',');
+    for (let i = colors.length - 1; i > 0; i--) {
+      const k = Math.floor(Math.random() * (i + 1));
+      [colors[i], colors[k]] = [colors[k], colors[i]];
+    }
+    if (colors.join(',') === original) {
+      const k = colors.findIndex(c => c !== colors[0]);
+      if (k > 0) [colors[0], colors[k]] = [colors[k], colors[0]];
+    }
+    applyPaletteColors(colors);
+  });
+  $(document).on('input change', '#color1, #color2, #color3, #color4', syncPaletteSelect);
+  syncPaletteSelect();
+
 
 
 ///////////////////
