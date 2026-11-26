@@ -234,6 +234,60 @@ function updateWeightControls() {
     }
 }
 
+// Photographie locale : échantillonnage et analyse des couleurs.
+let photoImage = null, photoCells = null, photoPalette = [], photoRequest = 0;
+function photoActive() { return !!photoImage && $('#photoMode').prop('checked'); }
+function photoHex(c) { return '#' + c.map(v => Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join(''); }
+function photoRGB(h) { return [1,3,5].map(i=>parseInt(h.slice(i,i+2),16)); }
+function photoDistance(a,b) { return a.reduce((sum,v,i)=>sum+(v-b[i])**2,0); }
+function photoNearest(c,p) { return p.reduce((a,b)=>photoDistance(c,b)<photoDistance(c,a)?b:a); }
+function photoSample(w,h) {
+    const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
+    const ctx=canvas.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h);
+    // Recadrage centré sans déformation.
+    const scale=Math.max(w/photoImage.naturalWidth,h/photoImage.naturalHeight);
+    const dw=photoImage.naturalWidth*scale, dh=photoImage.naturalHeight*scale;
+    ctx.drawImage(photoImage,(w-dw)/2,(h-dh)/2,dw,dh);
+    const d=ctx.getImageData(0,0,w,h).data;
+    return Array.from({length:w*h},(_,i)=>[d[i*4],d[i*4+1],d[i*4+2]]);
+}
+function extractPhotoPalette() {
+    const pixels=photoSample(64,64); let centers=[pixels[0]];
+    while(centers.length<4) centers.push(pixels.reduce((a,b)=>Math.min(...centers.map(c=>photoDistance(b,c)))>Math.min(...centers.map(c=>photoDistance(a,c)))?b:a));
+    for(let k=0;k<12;k++) {
+        const sums=centers.map(()=>[0,0,0,0]);
+        for(const p of pixels) { const i=centers.indexOf(photoNearest(p,centers)); p.forEach((v,j)=>sums[i][j]+=v); sums[i][3]++; }
+        centers=centers.map((c,i)=>sums[i][3]?sums[i].slice(0,3).map(v=>v/sums[i][3]):c);
+    }
+    return centers.map(photoHex);
+}
+function photoRegion(x,y,w,h,L) {
+    const samples=[];
+    for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) samples.push(photoCells[j*L+i]);
+    const mean=[0,1,2].map(k=>samples.reduce((s,c)=>s+c[k],0)/samples.length);
+    return {mean,error:samples.reduce((s,c)=>s+photoDistance(c,mean),0)/samples.length/3};
+}
+function choosePhotoPiece(pieces,grid,y,x,H,L) {
+    const fidelity=Number($('#photoFidelity').val())/100;
+    const candidates=pieces.filter(p=>p.weight>0 && canPlace(grid,y,x,p.h,p.w,H,L));
+    const scores=candidates.map(p=>p.weight*(1+0.8*(p.w*p.h-1))*Math.exp(-fidelity*photoRegion(x,y,p.w,p.h,L).error/350));
+    let draw=Math.random()*scores.reduce((a,b)=>a+b,0);
+    for(let i=0;i<scores.length;i++){draw-=scores[i];if(draw<0)return candidates[i];}
+    return candidates[candidates.length-1] || null;
+}
+function refreshPhotoControls(){
+    $('#photoControls').toggle($('#photoMode').prop('checked'));
+    $('#photoValue').text($('#photoFidelity').val()+' %');
+    $('#photoStatus').text(photoImage?'Image locale chargée':'Choisis une photographie.');
+}
+function fitPhoto(){
+    if(!photoImage)return;
+    const ratio=photoImage.naturalWidth/photoImage.naturalHeight;
+    const n=Math.max(30,Math.min(200,Number($('#width').val())||30));
+    const w=Math.max(2,Math.round(ratio>=1?n:n*ratio)), h=Math.max(2,Math.round(ratio>=1?n/ratio:n));
+    $('#square').prop('checked',w===h); $('#width,#width2').val(w); $('#height,#height2').val(h); scheduleUpdate();
+}
+
 function generateMosaicGrid() {
 
     let H = parseInt($('#height').val());
@@ -251,11 +305,15 @@ function generateMosaicGrid() {
         { w: 1, h: 2, class: 'c4' },
     ];
 
+    if (!Number.isInteger(H) || !Number.isInteger(L) || H<2 || L<2 || H>200 || L>200) return;
+    const photographic = photoActive();
+    if (photographic) photoCells = photoSample(L,H);
+    const photoMeans = new Map();
     const weighting = $('#weighting').prop('checked');
-    if (weighting) {
+    if (weighting || photographic) {
         pieces.forEach((p, i) => {
             p.weight = $('#tilec' + (i + 1)).prop('checked')
-                ? Number($('#weight' + (i + 1)).val()) : 0;
+                ? (weighting ? Number($('#weight' + (i + 1)).val()) : 25) : 0;
         });
     }
 
@@ -274,7 +332,7 @@ function generateMosaicGrid() {
     for (let i = 0; i < H; i++) {
         for (let j = 0; j < L; j++) {
             if (grid[i][j] !== null) continue;
-            let piece = weighting
+            let piece = photographic ? choosePhotoPiece(pieces, grid, i, j, H, L) : weighting
                 ? chooseWeightedPiece(pieces, grid, i, j, H, L)
                 : pieces[Math.floor(Math.random() * pieces.length)];
             pieceId++;
@@ -285,6 +343,7 @@ function generateMosaicGrid() {
                 continue;
             }
             if (canPlace(grid, i, j, piece.h, piece.w, H, L)) {
+                if (photographic) photoMeans.set(pieceId, photoHex(photoRegion(j,i,piece.w,piece.h,L).mean));
                 placePiece(grid, i, j, piece.h, piece.w, piece.class);
                 placePiece(pieceGrid, i, j, piece.h, piece.w, pieceId);
             } else {
@@ -293,10 +352,10 @@ function generateMosaicGrid() {
             }
         }
     }
-    renderGrid(grid, H, L, colors, pieceGrid);
+    renderGrid(grid, H, L, colors, pieceGrid, photoMeans);
 }
 
-function renderGrid(grid, H, L, colors, pieceGrid) {
+function renderGrid(grid, H, L, colors, pieceGrid, photoMeans = new Map()) {
     let html = `<div id="mosaicGridOverlay"></div>
                 <div id="mosaic" style="grid-template-columns: repeat(${L}, 1fr);">`;
     const shades = new Map();
@@ -304,7 +363,7 @@ function renderGrid(grid, H, L, colors, pieceGrid) {
         const id = pieceGrid[Math.floor(i / L)][i % L];
         const lock = renderedLocks.get(id);
         if (!shades.has(id)) shades.set(id, lock ? lock.shade : Math.random() * 2 - 1);
-        html += `<div class="tile ${type}" data-piece-id="${id}" ${lock ? 'data-locked="true"' : ''} data-nuance="${shades.get(id)}" style="background-color:${colors[type] || "transparent"}; ${type === "c0" ? "visibility:hidden;" : ""} aspect-ratio: 1;"></div>`;
+        html += `<div class="tile ${type}" data-piece-id="${id}" ${lock ? 'data-locked="true"' : ''} ${photoMeans.has(id) ? `data-photo-color="${photoMeans.get(id)}"` : ''} data-nuance="${shades.get(id)}" style="background-color:${colors[type] || "transparent"}; ${type === "c0" ? "visibility:hidden;" : ""} aspect-ratio: 1;"></div>`;
     });
     html += '</div>';
 
@@ -324,8 +383,8 @@ function renderGrid(grid, H, L, colors, pieceGrid) {
         placeManualPiece(row, col);
     });
 
-    updateTileBorders();
     updateNuances();
+    updateTileBorders();
 
     // tiles visibility
     if ( $("#tilec1")[0].checked )  $(".tile.c1").css("visibility", "visible");
@@ -341,6 +400,7 @@ function renderGrid(grid, H, L, colors, pieceGrid) {
         tile.style.backgroundColor = renderedLocks.get(Number(tile.dataset.pieceId)).color;
         tile.style.visibility = 'visible';
     }
+    if (photoActive()) updateTileBorders();
     // Applique le cadre si nécessaire
     let bord = $("#mosaic").css("border-width");
     $("#mosaic, #mosaicGridOverlay").css("border", bord + " solid " + $("#frameColor").val());
@@ -384,7 +444,7 @@ function updateTileBorders() {
     let radius = mosaPix($("#angle").val()) + "px";
     const fusion = $("#fusion").prop("checked");
     const tiles = document.querySelectorAll("#mosaic .tile");
-    const getKey = tile => fusion ? tile.classList[1] : tile.dataset.pieceId;
+    const getKey = tile => fusion ? (photoActive() ? tile.style.backgroundColor : tile.classList[1]) : tile.dataset.pieceId;
 
     //////           start $(".tile").each  /////////////////////
     $(".tile").each(function (index) {
@@ -506,7 +566,13 @@ function changeColor(color, val) {
   const intensity = $('#nuances').prop('checked') ? Number($('#nuanceIntensity').val()) : 0;
   document.querySelectorAll('#mosaic .tile.' + color).forEach(tile => {
     if (tile.dataset.locked === "true") return;
-    tile.style.backgroundColor = nuanceColor(val, Number(tile.dataset.nuance || 0), intensity);
+    let base=val;
+    if(photoActive() && tile.dataset.photoColor){
+        const mode=$('#photoColors').val();
+        const palette=mode==='extracted'?photoPalette:currentPaletteColors();
+        base=mode==='free'||!palette.length?tile.dataset.photoColor:photoHex(photoNearest(photoRGB(tile.dataset.photoColor),palette.map(photoRGB)));
+    }
+    tile.style.backgroundColor = nuanceColor(base, Number(tile.dataset.nuance || 0), intensity);
   });
 }
 
@@ -514,6 +580,7 @@ function updateNuances() {
   $('#nuanceIntensity').prop('disabled', !$('#nuances').prop('checked'));
   $('#nuanceValue').text($('#nuanceIntensity').val() + ' %');
   for (let i = 1; i <= 4; i++) changeColor('c' + i, $('#color' + i).val());
+  if(photoActive() && $('#fusion').prop('checked')) updateTileBorders();
 }
 
 //////                    convert rgb <--> hexa
@@ -597,7 +664,7 @@ function animagic() {
     if ( !animFlage ) animPhase++;
     animFlage = !animFlage;
     let tileTipe = "#tilec" + phase;
-    if (!lockedPieces.length) $(tileTipe).trigger("click"); // préserver les pièces verrouillées
+    if (!lockedPieces.length && !photoActive()) $(tileTipe).trigger("click"); // préserver les pièces verrouillées
   }, time);
 }
 
@@ -715,6 +782,7 @@ function saveForm(name) {
   const data = {};
 
   document.querySelectorAll('#mosaicForm input').forEach(input => {
+    if (input.type === 'file') return;
     if (input.type === 'checkbox') {
       data[input.id] = input.checked;
     } else {
@@ -722,6 +790,7 @@ function saveForm(name) {
     }
   });
 
+  data.photoColors = $('#photoColors').val();
   data.lockedPieces = lockedPieces;
   data.paletteSelect = $("#paletteSelect").val();
   localStorage.setItem('mosaic_' + name, JSON.stringify(data));
@@ -737,6 +806,10 @@ function loadForm(name) {
   }
   //refreshSaveSelect();
   const data = JSON.parse(saved);
+  ++photoRequest; photoImage=null; photoPalette=[];
+  $('#photoFile').val(''); $('#photoPreview').hide().removeAttr('src');
+  $('#photoMode').prop('checked',false); data.photoMode=false;
+  $('#photoColors').val(data.photoColors || 'free'); refreshPhotoControls();
   lockedPieces = Array.isArray(data.lockedPieces) ? data.lockedPieces : [];
   $("#locking").prop("checked", data.locking ?? false);
   $("#fusion").prop("checked", data.fusion ?? true);
@@ -752,7 +825,7 @@ function loadForm(name) {
   Object.keys(data).forEach(id => {
     if (id === "paletteSelect") return; // Les couleurs sauvegardées font foi.
     const input = document.getElementById(id);
-    if (!input) return;
+    if (!input || input.type === "file") return;
 
     if (input.type === 'checkbox') input.checked = data[id];
     else input.value = data[id];
@@ -957,6 +1030,18 @@ function captureFrame() {
 ///////////////////////////////////////////////////////////////////  R  E  A  D  Y  //////
 ///////////////////////////////////////////////////////////////////                 //////
 $(document).ready(function () {
+  $('#photoMode').on('change',function(){refreshPhotoControls();scheduleUpdate();});
+  $('#photoFidelity').on('input change',function(){refreshPhotoControls();if(photoActive())scheduleUpdate();});
+  $('#photoColors').on('change',function(){if(photoActive())updateNuances();});
+  $('#photoFit').on('click',fitPhoto);
+  $('#photoFile').on('change',function(){
+    const file=this.files[0]; if(!file)return;
+    const request=++photoRequest, url=URL.createObjectURL(file), img=new Image();
+    img.onload=()=>{URL.revokeObjectURL(url);if(request!==photoRequest)return;photoImage=img;photoPalette=extractPhotoPalette();
+      const preview=document.createElement('canvas'); const scale=Math.min(1,160/Math.max(img.naturalWidth,img.naturalHeight));preview.width=Math.max(1,Math.round(img.naturalWidth*scale));preview.height=Math.max(1,Math.round(img.naturalHeight*scale));preview.getContext('2d').drawImage(img,0,0,preview.width,preview.height);$('#photoPreview').attr('src',preview.toDataURL()).show();refreshPhotoControls();if(photoActive())fitPhoto();};
+    img.onerror=()=>{URL.revokeObjectURL(url);if(request===photoRequest)$('#photoStatus').text('Image illisible.');}; img.src=url;
+  });
+  refreshPhotoControls();
   $('#paletteSelect').on('change', function () {
     if (this.value !== 'custom' && mosaicPalettes[Number(this.value)]) {
       applyPaletteColors(mosaicPalettes[Number(this.value)]);
@@ -1080,16 +1165,16 @@ $(document).ready(function () {
   });
   updateWeightControls();
   $(document).on("input", "#color1", function(e) {
-    changeColor("c1", this.value);
+    if(photoActive()) updateNuances(); else changeColor("c1", this.value);
   });
   $(document).on("input", "#color2", function(e) {
-    changeColor("c2", this.value);
+    if(photoActive()) updateNuances(); else changeColor("c2", this.value);
   });
   $(document).on("input", "#color3", function(e) {
-    changeColor("c3", this.value);
+    if(photoActive()) updateNuances(); else changeColor("c3", this.value);
   });
   $(document).on("input", "#color4", function(e) {
-    changeColor("c4", this.value);
+    if(photoActive()) updateNuances(); else changeColor("c4", this.value);
   });
 
 
