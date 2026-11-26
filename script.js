@@ -151,6 +151,7 @@ let lockedPieces = [];
 let renderedLocks = new Map();
 
 function refreshLockMarkers() {
+    if (canvasEnabled()) { refreshCanvasLocks(); queueCanvas(); return; }
     $('#lockMarkers').remove();
     $('#lockCount').text(lockedPieces.length + ' pièce(s) verrouillée(s)');
     $('#lockControls').toggle($('#locking').prop('checked') || lockedPieces.length > 0);
@@ -178,6 +179,7 @@ function refreshLockMarkers() {
 }
 
 function togglePieceLock(event) {
+    if (canvasEnabled()) { toggleCanvasLock(event); return; }
     const tiles = Array.from(document.querySelectorAll('#mosaic .tile'));
     const tile = tiles.find(t => {
         const r = t.getBoundingClientRect();
@@ -206,6 +208,7 @@ function togglePieceLock(event) {
 }
 
 function unlockAllPieces() {
+    if (canvasEnabled()) { lockedPieces=[]; renderedLocks.clear(); refreshCanvasLocks(); queueCanvas(); return; }
     lockedPieces = [];
     renderedLocks.clear();
     document.querySelectorAll('#mosaic .tile[data-locked]').forEach(t => delete t.dataset.locked);
@@ -283,9 +286,10 @@ function refreshPhotoControls(){
 function fitPhoto(){
     if(!photoImage)return;
     const ratio=photoImage.naturalWidth/photoImage.naturalHeight;
-    const n=Math.max(30,Math.min(200,Number($('#width').val())||30));
+    const n=Math.max(30,Math.min(dimensionLimit(),Number($('#width').val())||30));
     const w=Math.max(2,Math.round(ratio>=1?n:n*ratio)), h=Math.max(2,Math.round(ratio>=1?n/ratio:n));
-    $('#square').prop('checked',w===h); $('#width,#width2').val(w); $('#height,#height2').val(h); scheduleUpdate();
+    $('#square').prop('checked',w===h && !proportionsEnabled());
+    proportionRatio=w/h; setDimensions(w,h); scheduleUpdate();
 }
 
 function generateMosaicGrid() {
@@ -305,7 +309,7 @@ function generateMosaicGrid() {
         { w: 1, h: 2, class: 'c4' },
     ];
 
-    if (!Number.isInteger(H) || !Number.isInteger(L) || H<2 || L<2 || H>200 || L>200) return;
+    if (!Number.isInteger(H) || !Number.isInteger(L) || H<2 || L<2 || H>dimensionLimit() || L>dimensionLimit()) return;
     const photographic = photoActive();
     if (photographic) photoCells = photoSample(L,H);
     const photoMeans = new Map();
@@ -355,14 +359,25 @@ function generateMosaicGrid() {
     renderGrid(grid, H, L, colors, pieceGrid, photoMeans);
 }
 
-function renderGrid(grid, H, L, colors, pieceGrid, photoMeans = new Map()) {
+function renderGrid(grid, H, L, colors, pieceGrid, photoMeans = new Map(), reuse = false) {
+    if (!reuse) {
+        const pieces = new Map();
+        for (let y=0;y<H;y++) for(let x=0;x<L;x++) {
+            const id=pieceGrid[y][x], lock=renderedLocks.get(id);
+            if (!pieces.has(id)) pieces.set(id,{id,x,y,w:1,h:1,type:grid[y][x],shade:lock?lock.shade:Math.random()*2-1,photo:photoMeans.get(id)});
+            const p=pieces.get(id); p.w=Math.max(p.w,x-p.x+1); p.h=Math.max(p.h,y-p.y+1);
+        }
+        canvasModel={grid,H,L,colors,pieceGrid,photoMeans,pieces};
+    }
+    if (canvasEnabled()) { mountCanvas(); return; }
+    colors = Object.fromEntries(currentPaletteColors().map((c,i)=>["c"+(i+1),c]));
     let html = `<div id="mosaicGridOverlay"></div>
                 <div id="mosaic" style="grid-template-columns: repeat(${L}, 1fr);">`;
     const shades = new Map();
     grid.flat().forEach((type, i) => {
         const id = pieceGrid[Math.floor(i / L)][i % L];
         const lock = renderedLocks.get(id);
-        if (!shades.has(id)) shades.set(id, lock ? lock.shade : Math.random() * 2 - 1);
+        if (!shades.has(id)) shades.set(id, canvasModel.pieces.get(id).shade);
         html += `<div class="tile ${type}" data-piece-id="${id}" ${lock ? 'data-locked="true"' : ''} ${photoMeans.has(id) ? `data-photo-color="${photoMeans.get(id)}"` : ''} data-nuance="${shades.get(id)}" style="background-color:${colors[type] || "transparent"}; ${type === "c0" ? "visibility:hidden;" : ""} aspect-ratio: 1;"></div>`;
     });
     html += '</div>';
@@ -435,6 +450,7 @@ function renderGrid(grid, H, L, colors, pieceGrid, photoMeans = new Map()) {
 ////////////////////////////////// E N D renderGrid
 
 function updateTileBorders() {
+    if (canvasEnabled()) { queueCanvas(); return; }
     if (!document.querySelector("#mosaic .tile")) return;
     const rootStyle = getComputedStyle(document.documentElement);
     const L = parseInt(rootStyle.getPropertyValue('--cols'), 10);
@@ -532,25 +548,28 @@ function placePiece(grid, y, x, dh, dw, cls) {
 }
 
 function changeRadius(val) {
-  let v = mosaPix(val);
-  // if ( v <= 0 ) v = 1;  ? inutile
-  v = v + "px";
-  let tiles = document.querySelectorAll(".tile");
+    if (canvasEnabled()) {
+        queueCanvas();
+        return;
+    }
+    const radius = mosaPix(val) + "px";
 
-  const corners = [
-  "borderTopLeftRadius",
-  "borderTopRightRadius",
-  "borderBottomLeftRadius",
-  "borderBottomRightRadius"
-];
-  for ( let t of tiles ) {
-    const cs = getComputedStyle(t);
-      for (const prop of corners) {
-        if (cs[prop] !== "0px") {
-          t.style[prop] = v;
-        }
-      }
-  }
+    document.querySelectorAll("#mosaic .tile").forEach(t => {
+
+        const top    = t.dataset.borderTop === "true";
+        const right  = t.dataset.borderRight === "true";
+        const bottom = t.dataset.borderBottom === "true";
+        const left   = t.dataset.borderLeft === "true";
+
+        t.style.borderTopLeftRadius =
+            top && left ? radius : "0px";
+        t.style.borderTopRightRadius =
+            top && right ? radius : "0px";
+        t.style.borderBottomLeftRadius =
+            bottom && left ? radius : "0px";
+        t.style.borderBottomRightRadius =
+            bottom && right ? radius : "0px";
+    });
 }
 
 // Une variation stable par pièce, du noir vers le blanc.
@@ -563,6 +582,7 @@ function nuanceColor(hex, variation, intensity) {
 }
 
 function changeColor(color, val) {
+    if (canvasEnabled()) { queueCanvas(); return; }
   const intensity = $('#nuances').prop('checked') ? Number($('#nuanceIntensity').val()) : 0;
   document.querySelectorAll('#mosaic .tile.' + color).forEach(tile => {
     if (tile.dataset.locked === "true") return;
@@ -710,6 +730,7 @@ function scheduleUpdate() {
 
 /////////////////////////////////  setBorderSize
 function setBorderSize() {
+    if (!mosaic) return; if (canvasEnabled()) { queueCanvas(); return; }
 
 
   const slider = document.getElementById("borderSize2");
@@ -790,6 +811,7 @@ function saveForm(name) {
     }
   });
 
+  data.proportionRatio = proportionRatio;
   data.photoColors = $('#photoColors').val();
   data.lockedPieces = lockedPieces;
   data.paletteSelect = $("#paletteSelect").val();
@@ -806,6 +828,9 @@ function loadForm(name) {
   }
   //refreshSaveSelect();
   const data = JSON.parse(saved);
+  $("#canvasMode").prop("checked",data.canvasMode ?? true);
+  $("#proportions,#square").prop("checked",false);
+  syncDimensionLimit();
   ++photoRequest; photoImage=null; photoPalette=[];
   $('#photoFile').val(''); $('#photoPreview').hide().removeAttr('src');
   $('#photoMode').prop('checked',false); data.photoMode=false;
@@ -823,18 +848,27 @@ function loadForm(name) {
   updateWeightControls();
 
   Object.keys(data).forEach(id => {
+    if (/^(width|height)2?$/.test(id) || ["square","proportions","canvasMode"].includes(id)) return;
     if (id === "paletteSelect") return; // Les couleurs sauvegardées font foi.
     const input = document.getElementById(id);
     if (!input || input.type === "file") return;
 
     if (input.type === 'checkbox') input.checked = data[id];
-    else input.value = data[id];
+    else input.value = /^(width|height)2?$/.test(id) ? Math.min(dimensionLimit(), Math.max(2, Number(data[id]) || 2)) : data[id];
 
     // Forcer la mise à jour des éventuels listeners
     input.dispatchEvent(new Event('input'));
     input.dispatchEvent(new Event('change'));
   });
 
+  const w = Number(data.width ?? data.width2) || 5, h = Number(data.height ?? data.height2) || 5;
+  $("#proportions").prop("checked",data.proportions === true);
+  $("#square").prop("checked",data.proportions !== true && (data.square ?? true));
+  proportionRatio = validRatio(Number(data.proportionRatio)) ? Number(data.proportionRatio) : w/h;
+  if(proportionsEnabled() && (w>dimensionLimit()||h>dimensionLimit())) {
+    setDimensions(...proportionalDimensions(proportionRatio>=1?"width":"height",dimensionLimit(),dimensionLimit(),proportionRatio));
+  } else setDimensions(w,h);
+  syncDimensionLimit();
   syncPaletteSelect();
   boxRgba = hexToRgba($("#boxColor").val(),1);
   document.documentElement.style.setProperty('--box-rgba', boxRgba);
@@ -915,13 +949,14 @@ function resizeMosaic() {
 
     // Si tu utilises un canvas
     const canvas = container.querySelector('canvas');
-    if (canvas) {
+    if (canvas && !canvasEnabled()) {
         const rect = container.getBoundingClientRect();
         canvas.width  = rect.width;
         canvas.height = rect.width; // ou height si non carré
     }
 
     // relancer le rendu si nécessaire
+    if (canvasEnabled()) queueCanvas();
     if (typeof drawMosaic === 'function') {
         drawMosaic();
     }
@@ -943,14 +978,14 @@ window.addEventListener('resize', () => {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
 
-  const stream = canvas.captureStream(30); // 30 fps
-  const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+  const stream = typeof canvas.captureStream === "function" ? canvas.captureStream(30) : null; // 30 fps
+  const recorder = stream && typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("video/webm") ? new MediaRecorder(stream, { mimeType: "video/webm" }) : null;
 
   let chunks = [];
 
-  recorder.ondataavailable = e => chunks.push(e.data);
+  if (recorder) recorder.ondataavailable = e => chunks.push(e.data);
 
-  recorder.onstop = () => {
+  if (recorder) recorder.onstop = () => {
     const blob = new Blob(chunks, { type: "video/webm" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -987,7 +1022,9 @@ function captureFrame() {
   };*/
 
   function tileSizeOk() {
+    if (canvasEnabled()) return true;
     const tile = document.querySelector(".tile");
+    if (!tile) return true;
     const clientMinSize = Math.min( tile.clientWidth, tile.clientHeight );
     if ( clientMinSize < 1 ) return false;
     else return true;
@@ -995,6 +1032,7 @@ function captureFrame() {
 
   ////// mosaic pix size unit
   function mosaPix(val) {
+    if (!document.getElementById("mosaic")) return 0;
     const mosaic = $("#mosaic")[0];
     const mosaicRect = getContentBox(mosaic);
     if ( mosaicRect.height > mosaicRect.width ) return val * mosaPixUnit * mosaicRect.width;
@@ -1003,6 +1041,7 @@ function captureFrame() {
 
   ////// tile pix size unit
   function calTilePx(val) {
+    if (!mosaic) return 0;
     const mosaicRect = getContentBox(mosaic);
     const tileSize = mosaicRect.height / $("#height").val();
     return tileSize / 150 * val;
@@ -1030,6 +1069,15 @@ function captureFrame() {
 ///////////////////////////////////////////////////////////////////  R  E  A  D  Y  //////
 ///////////////////////////////////////////////////////////////////                 //////
 $(document).ready(function () {
+  syncDimensionLimit();
+  $('#canvasMode').on('change',function(){
+    const resized=syncDimensionLimit();
+    if (resized || (canvasModel && (canvasModel.H>dimensionLimit() || canvasModel.L>dimensionLimit()))) {scheduleUpdate();return;}
+    if (!canvasModel) {scheduleUpdate();return;}
+    const m=canvasModel;
+    renderGrid(m.grid,m.H,m.L,m.colors,m.pieceGrid,m.photoMeans,true);
+  });
+  $(document).on('input change','#mosaicForm input, #mosaicForm select',function(){if(canvasEnabled())queueCanvas();});
   $('#photoMode').on('change',function(){refreshPhotoControls();scheduleUpdate();});
   $('#photoFidelity').on('input change',function(){refreshPhotoControls();if(photoActive())scheduleUpdate();});
   $('#photoColors').on('change',function(){if(photoActive())updateNuances();});
@@ -1083,6 +1131,10 @@ $(document).ready(function () {
 
   // screenshot
   document.getElementById("btnCapture").addEventListener("click", () => {
+    if (canvasEnabled() && canvasModel) {
+      const out=document.createElement('canvas'); drawCanvas(out,false,true,Number($('#exportResolution').val())||2048);
+      const link=document.createElement('a'); link.href=out.toDataURL('image/png'); link.download='MosaMagic.png'; link.click(); return;
+    }
     const node = document.getElementById("mosaicContainer");
 
     // to .png
@@ -1251,47 +1303,32 @@ $(document).ready(function () {
   });
 
   ////// H & L
-  $(document).on("input", "#height", function(e) {
-    $("#height2").val(this.value);
-
-    if ( $("#square")[0].checked ) {
-      $("#width").val(this.value);
-      $("#width2").val(this.value);
+  $(document).on("input", "#width,#width2,#height,#height2", function () {
+    const n = Number(this.value);
+    if (!this.value || !Number.isInteger(n) || n < 2) return;
+    const axis = this.id.startsWith('width') ? 'width' : 'height';
+    if (proportionsEnabled()) {
+      setDimensions(...proportionalDimensions(axis,n,dimensionLimit(),proportionRatio));
+    } else if ($('#square').prop('checked')) {
+      setDimensions(n,n);
+    } else {
+      setDimensions(axis==='width'?n:Number($('#width').val()),axis==='height'?n:Number($('#height').val()));
     }
-    $("#submit").trigger("click");
+    scheduleUpdate();
   });
-/////
-  $(document).on("input", "#height2", function(e) {
-    $("#height").val(this.value);
-
-    if ( $("#square")[0].checked ) {
-      $("#width").val(this.value);
-      $("#width2").val(this.value);
+  $(document).on('change','#width,#height',function(){
+    if (!this.value || Number(this.value)<2 || !Number.isInteger(Number(this.value))) {
+      this.value=$('#'+this.id+'2').val();
     }
-    $("#submit").trigger("click");
+    $(this).trigger('input');
   });
-///////
-  $(document).on("input", "#width", function(e) {
-    $("#width2").val(this.value);
-
-    if ( $("#square")[0].checked ) {
-      $("#height").val(this.value);
-      $("#height2").val(this.value);
+  $('#proportions').on('change',function(){
+    if(this.checked){
+      proportionRatio=Number($('#width2').val())/Number($('#height2').val());
+      $('#square').prop('checked',false);
     }
-    $("#submit").trigger("click");
-  });
-/////
-  $(document).on("input", "#width2", function(e) {
-    $("#width").val(this.value);
-
-    if ( $("#square")[0].checked ) {
-      $("#height").val(this.value);
-      $("#height2").val(this.value);
-    }
-    $("#submit").trigger("click");
   });
 
-/////
   $(document).on("input", "#tilec1", function(e) {
     if  ( $("#tilec1")[0].checked )
             $(".c1").css("visibility", "visible");
@@ -1359,6 +1396,7 @@ $(document).on("input", "#backColor", function(e) {
   });
 
   $(document).on("input", "#square", function(e) {
+    if (this.checked) $("#proportions").prop("checked",false);
     if ( $("#square")[0].checked && $("#width").val() != $("#height").val() ) {
       if ( Number($("#height").val()) > Number($("#width").val()) ) {
         $("#height").val($("#width").val());
@@ -1423,6 +1461,8 @@ $(document).on("input", "#backColor", function(e) {
 
   // Changement de taille d'un div
   const observer = new ResizeObserver(() => {
+    if (canvasEnabled()) { queueCanvas(); return; }
+    if (!$("#mosaic").length) return;
     console.log("Le div a changé de taille !");
     setBorderSize();
     changeRadius($("#angle").val());
@@ -1450,3 +1490,91 @@ $(document).on("input", "#backColor", function(e) {
   refreshAllMenus();
 
 });
+
+// Moteur Canvas : aucune cellule DOM, modèle partagé avec le rendu HTML.
+let canvasModel=null, canvasRAF=0, canvasGeometry=null;
+function dimensionLimit(){return canvasEnabled()?500:200;}
+let proportionRatio=1;
+function proportionsEnabled(){return $('#proportions').prop('checked');}
+function validRatio(r){return Number.isFinite(r)&&r>0;}
+function clampDimension(n,max){return Math.max(2,Math.min(max,Math.round(n)||2));}
+function setDimensions(w,h){
+ const max=dimensionLimit();
+ $('#width,#width2').val(clampDimension(w,max));
+ $('#height,#height2').val(clampDimension(h,max));
+}
+function proportionalDimensions(axis,n,max,r){
+ if(!validRatio(r))r=1;
+ const k=axis==='width'?r:1/r;
+ const lo=Math.min(max,Math.max(2,Math.ceil(2*k)));
+ const hi=Math.max(lo,Math.min(max,Math.floor(max*k)));
+ const primary=Math.max(lo,Math.min(hi,Math.round(n)||2));
+ const secondary=clampDimension(primary/k,max);
+ return axis==='width'?[primary,secondary]:[secondary,primary];
+}
+function syncDimensionLimit(){
+ const max=dimensionLimit();
+ const w=Number($('#width').val()),h=Number($('#height').val());
+ $('#width,#width2,#height,#height2').attr('max',max);
+ let dims=[w,h];
+ if(proportionsEnabled() && (w>max||h>max||w<2||h<2)){
+   dims=proportionalDimensions(proportionRatio>=1?'width':'height',Math.min(max,Math.max(w,h)),max,proportionRatio);
+ } else if($('#square').prop('checked')) dims=[Math.min(w,h),Math.min(w,h)];
+ setDimensions(...dims);
+ $('#exportControls').toggle(canvasEnabled());
+ return w!==Number($('#width').val())||h!==Number($('#height').val());
+}
+function canvasEnabled(){return $('#canvasMode').prop('checked');}
+function queueCanvas(){if(!canvasEnabled()||canvasRAF)return;canvasRAF=requestAnimationFrame(()=>{canvasRAF=0;const c=document.getElementById('mosaicCanvas');if(c&&canvasEnabled())drawCanvas(c,true,false);});}
+function refreshCanvasLocks(){ $('#lockCount').text(lockedPieces.length+' pièce(s) verrouillée(s)'); $('#lockControls').toggle($('#locking').prop('checked')||lockedPieces.length>0); }
+function mountCanvas(){
+ const m=canvasModel; document.documentElement.style.setProperty('--rows',m.H);document.documentElement.style.setProperty('--cols',m.L);
+ $('#mosaicContainer').html('<canvas id="mosaicCanvas" style="display:block;width:100%;height:auto;touch-action:manipulation" aria-label="Mosaïque"></canvas>');
+ mosaic=document.getElementById('mosaicCanvas');jqMosaic=$(mosaic);refreshCanvasLocks();queueCanvas();
+}
+function canvasPieceColor(p,palette,mode,intensity){
+ const lock=renderedLocks.get(p.id);if(lock)return lock.color;
+ let base=palette[Number(p.type.slice(1))-1]||'#ffffff';
+ if(photoActive()&&p.photo){const pal=mode==='extracted'?photoPalette:palette;base=mode==='free'||!pal.length?p.photo:photoHex(photoNearest(photoRGB(p.photo),pal.map(photoRGB)));}
+ return nuanceColor(base,p.shade,intensity);
+}
+function roundedCell(ctx,x,y,w,h,r){
+ const [a,b,c,d]=r;ctx.beginPath();ctx.moveTo(x+a,y);ctx.lineTo(x+w-b,y);ctx.quadraticCurveTo(x+w,y,x+w,y+b);ctx.lineTo(x+w,y+h-c);ctx.quadraticCurveTo(x+w,y+h,x+w-c,y+h);ctx.lineTo(x+d,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-d);ctx.lineTo(x,y+a);ctx.quadraticCurveTo(x,y,x+a,y);ctx.closePath();
+}
+function drawCanvas(c,markers,exporting,resolution=2048){
+ const m=canvasModel;if(!m)return;const {H,L,pieceGrid,pieces}=m;
+ const val=id=>Number($('#'+id).val())||0, checked=id=>$('#'+id).prop('checked');
+ const width=exporting?1024:Math.max(1,document.getElementById('mosaicContainer').clientWidth), ratio=H/L;
+ const unit=Math.min(width,width*ratio)*mosaPixUnit;
+ const frame=Math.min(width*.2,val('frameSize')*unit), pad=Math.min(width*.2,val('paddingSize')*unit), offset=frame+pad;
+ const cell=Math.max(.01,(width-2*offset)/L), height=H*cell+2*offset;
+ const scale=exporting?resolution/Math.max(width,height):Math.min(window.devicePixelRatio||1,4096/Math.max(width,height),Math.sqrt(12000000/(width*height)));
+ const cw=Math.max(1,Math.round(width*scale)),ch=Math.max(1,Math.round(height*scale));if(c.width!==cw)c.width=cw;if(c.height!==ch)c.height=ch;
+ const ctx=c.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);ctx.setTransform(c.width/width,0,0,c.height/height,0,0);
+ const radius=Math.min(width/2,height/2,val('frameAngle')*unit);
+ roundedCell(ctx,0,0,width,height,[radius,radius,radius,radius]);ctx.fillStyle=$('#frameColor').val();ctx.fill();
+ ctx.save();if(checked('rogner'))ctx.clip();
+ const innerR=Math.max(0,radius-frame);roundedCell(ctx,frame,frame,width-2*frame,height-2*frame,[innerR,innerR,innerR,innerR]);ctx.fillStyle=checked('back')?$('#backColor').val():'#fff';ctx.fill();
+ const palette=currentPaletteColors(),mode=$('#photoColors').val(),intensity=checked('nuances')?val('nuanceIntensity'):0;
+ const visible=[false,...[1,2,3,4].map(i=>checked('tilec'+i))], fusion=checked('fusion'), photographic=photoActive();
+ const colors=new Map(), keys=new Map();for(const p of pieces.values()){colors.set(p.id,canvasPieceColor(p,palette,mode,intensity));keys.set(p.id,fusion?(photographic?colors.get(p.id):p.type):p.id);}
+ const bw=cell*.45*val('borderSize')/100, rad=Math.min(cell/2,val('angle')*unit), border=$('#borderColor').val();
+ for(let y=0;y<H;y++)for(let x=0;x<L;x++){
+ const id=pieceGrid[y][x],p=pieces.get(id);if(p.type==='c0'||(!visible[Number(p.type.slice(1))]&&!renderedLocks.has(id)))continue;
+ const k=keys.get(id), t=y===0||keys.get(pieceGrid[y-1][x])!==k, r=x===L-1||keys.get(pieceGrid[y][x+1])!==k,b=y===H-1||keys.get(pieceGrid[y+1][x])!==k,l=x===0||keys.get(pieceGrid[y][x-1])!==k;
+ const xx=offset+x*cell, yy=offset+y*cell, corners=[t&&l?rad:0,t&&r?rad:0,b&&r?rad:0,b&&l?rad:0];
+ if(bw>0&&(t||r||b||l)){roundedCell(ctx,xx,yy,cell,cell,corners);ctx.fillStyle=border;ctx.fill();}
+ const iw=cell-(l?bw:0)-(r?bw:0),ih=cell-(t?bw:0)-(b?bw:0);
+ roundedCell(ctx,xx+(l?bw:0),yy+(t?bw:0),iw,ih,corners.map(v=>Math.min(iw/2,ih/2,Math.max(0,v-bw))));ctx.fillStyle=colors.get(id);ctx.fill();
+ }
+ if(checked('box')){ctx.strokeStyle=$('#boxColor').val();ctx.lineWidth=cell*gridLine/150;ctx.beginPath();for(let x=0;x<=L;x++){ctx.moveTo(offset+x*cell,offset);ctx.lineTo(offset+x*cell,offset+H*cell);}for(let y=0;y<=H;y++){ctx.moveTo(offset,offset+y*cell);ctx.lineTo(offset+L*cell,offset+y*cell);}ctx.stroke();}
+ if(markers){ctx.strokeStyle='#f5c542';ctx.lineWidth=2;for(const p of renderedLocks.values()){ctx.strokeRect(offset+p.x*cell,offset+p.y*cell,p.w*cell,p.h*cell);if(cell>=12){ctx.font='12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🔒',offset+(p.x+p.w/2)*cell,offset+(p.y+p.h/2)*cell);}}}
+ ctx.restore();if(!exporting)canvasGeometry={width,height,offset,cell};
+}
+function toggleCanvasLock(event){
+ const c=document.getElementById('mosaicCanvas'),g=canvasGeometry,m=canvasModel;if(!c||!g||!m)return;
+ const r=c.getBoundingClientRect(),x=Math.floor(((event.clientX-r.left)*g.width/r.width-g.offset)/g.cell),y=Math.floor(((event.clientY-r.top)*g.height/r.height-g.offset)/g.cell);
+ if(x<0||y<0||x>=m.L||y>=m.H)return;const id=m.pieceGrid[y][x],p=m.pieces.get(id);if(p.type==='c0')return;
+ if(renderedLocks.has(id)){const lock=renderedLocks.get(id);lockedPieces=lockedPieces.filter(q=>q!==lock);renderedLocks.delete(id);}else{if(!$('#tile'+p.type).prop('checked'))return;const lock={x:p.x,y:p.y,w:p.w,h:p.h,type:p.type,shade:p.shade,color:canvasPieceColor(p,currentPaletteColors(),$('#photoColors').val(),$('#nuances').prop('checked')?Number($('#nuanceIntensity').val()):0)};lockedPieces.push(lock);renderedLocks.set(id,lock);}
+ refreshCanvasLocks();queueCanvas();
+}
