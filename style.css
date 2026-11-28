@@ -117,3 +117,8 @@ h6 {
 .transition-width {
   transition: width 0.3s ease;
 }
+
+/* Désactive le zoom par double-tap, conserve le défilement et le pincement. */
+html, body {
+  touch-action: manipulation;
+}

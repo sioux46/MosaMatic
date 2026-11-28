@@ -349,14 +349,11 @@
       </div>
       <div id="magicBlock" class= "mb-4">
         <div class= "row mb-2">
-          <div class= "col-4">
+          <div class= "col-6">
             <button id="btnZoom" type="button" class="btn btn-sm btn-light w-100">Zoom</button>
           </div>
-          <div class= "col-4">
+          <div class= "col-6">
             <button id="btnMosaMagic" type="button" class="btn btn-sm btn-light w-100">Magic</button>
-          </div>
-          <div class= "col-4">
-            <button id="btnCapture" type="button" class="btn btn-sm btn-light w-100">Export</button>
           </div>
           <!--
           <div class= "col-2">
@@ -367,7 +364,14 @@
           </div>
           -->
         </div>
-        <div class="row mb-2" id="exportControls"><div class="col-12 d-flex align-items-center gap-2"><label for="exportResolution">Format</label><select id="exportResolution" class="form-select form-select-sm" style="width:auto"><option value="1024">PNG — 1024 px</option><option value="2048" selected>PNG — 2048 px</option><option value="4096">PNG — 4096 px</option><option value="svg">SVG — Vectoriel</option></select></div></div>
+        <div class="row mb-2" id="exportControls">
+          <div class="col-12">
+            <div class="input-group input-group-sm">
+              <select id="exportResolution" class="form-select" aria-label="Format d’export"><option value="256">PNG — 256 px</option><option value="512">PNG — 512 px</option><option value="1024">PNG — 1024 px</option><option value="2048" selected>PNG — 2048 px</option><option value="4096">PNG — 4096 px</option><option value="svg">SVG — Vectoriel</option></select>
+              <button id="btnCapture" type="button" class="btn btn-light">Export</button>
+            </div>
+          </div>
+        </div>
         <div class="row mb-2" id="lockControls" style="display:none">
           <div class="col-12 d-flex align-items-center justify-content-between">
             <small id="lockCount" aria-live="polite"></small>
@@ -402,6 +406,11 @@
               <option value="">Supprimer…</option>
             </select>
           </div>
+        </div>
+        <div class="gap mb-3"></div> <!-- gap -->
+        <div class="row mb-2">
+          <div class="col-6"><button id="btnUndo" type="button" class="btn btn-sm btn-light w-100" disabled>↶ Annuler</button></div>
+          <div class="col-6"><button id="btnRedo" type="button" class="btn btn-sm btn-light w-100" disabled>↷ Rétablir</button></div>
         </div>
       </div>
       <!--  fin sauvegarde -->
