@@ -8,7 +8,6 @@
     <link rel="icon" href="billeJauneSmall.png" type="image/png">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 </head>
 <body>
     <div class="container-fluid mt-4" style="position: relative;">
@@ -157,6 +156,7 @@
             <div class="col-auto" style="min-width:3.5rem;text-align:right;"><output id="weightValue4" for="weight4">25</output></div>
           </div>
         </div>
+        <div class="gap mb-3"></div> <!-- gap -->
         <!--                    Large/Haut-->
         <div class="row mb-2">
           <div class="col-12">
@@ -167,7 +167,7 @@
               </div>
               <div class="form-check form-switch">
                 <input id="proportions" class="form-check-input" type="checkbox">
-                <label class="form-check-label" for="proportions">Proportions</label>
+                <label class="form-check-label" for="proportions">Forme</label>
               </div>
               <div class="form-check form-switch">
                 <input id="fusion" class="form-check-input" style="disabled" type="checkbox">
@@ -177,7 +177,6 @@
                 <input id="locking" class="form-check-input" type="checkbox">
                 <label class="form-check-label" for="locking">Verrou</label>
               </div>
-              <div class="form-check form-switch"><input id="canvasMode" class="form-check-input" type="checkbox" checked><label class="form-check-label" for="canvasMode">Canvas</label></div>
             </div>
           </div>
         </div>
@@ -260,9 +259,7 @@
           </div>
         </div>
         <!---->
-        <div class="row">
-          <div id="gap" class="mb-3"></div> <!-- gap -->
-        </div>
+          <div class="gap mb-3"></div> <!-- gap -->
         <!--                   Cadre  -->
         <div class="row mb-2">
           <div class="col-5">
@@ -359,7 +356,7 @@
             <button id="btnMosaMagic" type="button" class="btn btn-sm btn-light w-100">Magic</button>
           </div>
           <div class= "col-4">
-            <button id="btnCapture" type="button" class="btn btn-sm btn-light w-100">Photo</button>
+            <button id="btnCapture" type="button" class="btn btn-sm btn-light w-100">Export</button>
           </div>
           <!--
           <div class= "col-2">
@@ -370,7 +367,7 @@
           </div>
           -->
         </div>
-        <div class="row mb-2" id="exportControls"><div class="col-12 d-flex align-items-center gap-2"><label for="exportResolution">PNG (côté long)</label><select id="exportResolution" class="form-select form-select-sm" style="width:auto"><option value="1024">1024 px</option><option value="2048" selected>2048 px</option><option value="4096">4096 px</option></select></div></div>
+        <div class="row mb-2" id="exportControls"><div class="col-12 d-flex align-items-center gap-2"><label for="exportResolution">Format</label><select id="exportResolution" class="form-select form-select-sm" style="width:auto"><option value="1024">PNG — 1024 px</option><option value="2048" selected>PNG — 2048 px</option><option value="4096">PNG — 4096 px</option><option value="svg">SVG — Vectoriel</option></select></div></div>
         <div class="row mb-2" id="lockControls" style="display:none">
           <div class="col-12 d-flex align-items-center justify-content-between">
             <small id="lockCount" aria-live="polite"></small>
@@ -426,8 +423,6 @@
 
     </div>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/dom-to-image/2.6.0/dom-to-image.min.js"></script>
 
 
     <script src="script.js"></script>

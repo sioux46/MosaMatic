@@ -68,7 +68,7 @@
   cursor: pointer;
 }
 
-#gap {
+.gap {
   height: 0.2rem;
   display: block;
   background-color: #d8d8d8;
