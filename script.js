@@ -213,17 +213,26 @@ function fitPhoto(){
     proportionRatio=w/h; setDimensions(w,h); scheduleUpdate();
 }
 
-// Grammaire V1 : les catégories A-D correspondent aux quatre formes c1-c4.
-const rulePresets={custom:'',isolation:'A ! A\nA ! D',zones:'D @ bord ~ 90\nC @ centre ~ 90',group:'regroupement ~ 70',neighbors:'B + C ~ 80\nA ! A'};
+// Catégories numériques et anciens alias : mêmes identifiants internes c1-c4.
+const ruleTypes={11:"c1",22:"c2",21:"c3",12:"c4",A:"c1",B:"c2",C:"c3",D:"c4"};
+const ruleAliases={A:"11",B:"22",C:"21",D:"12"};
+function normalizeRuleText(text){
+ return text.split(/(\r?\n)/).map(raw=>{
+  const i=raw.indexOf("#"), code=i<0?raw:raw.slice(0,i), comment=i<0?"":raw.slice(i);
+  return code.replace(/^(\s*)([A-D])(?=\s*[!+>^@])/i,(_,space,type)=>space+ruleAliases[type.toUpperCase()])
+   .replace(/([!+>^]\s*)([A-D])(?=\s*(?:~|$))/i,(_,op,type)=>op+ruleAliases[type.toUpperCase()])+comment;
+ }).join("");
+}
+const rulePresets={custom:'',isolation:'11 ! 11\n11 ! 12',zones:'12 @ bord ~ 90\n21 @ centre ~ 90',group:'regroupement ~ 70',neighbors:'22 + 21 ~ 80\n11 ! 11'};
 function parseRules(text){
  const rules=[]; const errors=[];
  text.split(/\r?\n/).forEach((raw,i)=>{
   const line=raw.split('#')[0].trim(); if(!line)return;
-  const m=line.match(/^([A-D])\s*([!+>^@])\s*([A-D]|centre|bord|haut|bas|gauche|droite)(?:\s*~\s*(\d{1,3}))?$/i);
+  const m=line.match(/^(11|22|21|12|[A-D])\s*([!+>^@])\s*(11|22|21|12|[A-D]|centre|bord|haut|bas|gauche|droite)(?:\s*~\s*(\d{1,3}))?$/i);
   const g=line.match(/^regroupement\s*~\s*(\d{1,3})$/i);
   if(g&&+g[1]<=100){rules.push({op:'group',strength:+g[1]});return;}
-  if(!m || (m[2]==='@')===/^[A-D]$/i.test(m[3]) || (m[4]!==undefined&&+m[4]>100)){errors.push('Ligne '+(i+1)+' : règle invalide');return;}
-  rules.push({a:'c'+('ABCD'.indexOf(m[1].toUpperCase())+1),op:m[2],b:m[2]==='@'?m[3].toLowerCase():'c'+('ABCD'.indexOf(m[3].toUpperCase())+1),strength:m[4]===undefined?null:+m[4],line:i+1});
+  if(!m || (m[2]==='@')===Object.prototype.hasOwnProperty.call(ruleTypes,m[3].toUpperCase()) || (m[4]!==undefined&&+m[4]>100)){errors.push('Ligne '+(i+1)+' : règle invalide');return;}
+  rules.push({a:ruleTypes[m[1].toUpperCase()],op:m[2],b:m[2]==='@'?m[3].toLowerCase():ruleTypes[m[3].toUpperCase()],strength:m[4]===undefined?null:+m[4],line:i+1});
  });
  return {rules,errors};
 }
@@ -477,7 +486,7 @@ function saveForm(name) {
 
   // Conserver les dimensions réelles dans les anciennes clés de sauvegarde.
   data.width2 = data.width; data.height2 = data.height;
-  data.ruleText = $('#ruleText').val();
+  data.ruleText = normalizeRuleText($('#ruleText').val()||'');
   data.proportionRatio = proportionRatio;
   data.photoColors = $('#photoColors').val();
   data.lockedPieces = lockedPieces;
@@ -514,7 +523,8 @@ function loadForm(name) {
   }
   updateWeightControls();
   $('#rulesEnabled').prop('checked',data.rulesEnabled===true);
-  $('#ruleText').val(data.ruleText||'');
+  data.ruleText = normalizeRuleText(data.ruleText||'');
+  $('#ruleText').val(data.ruleText);
   $('#rulePreset').val('custom');
   refreshRules();
 
@@ -677,6 +687,8 @@ $(document).ready(function () {
     const link=document.createElement('a'); link.href=out.toDataURL('image/png'); link.download='MosaMagic.png'; link.click();
   });
 
+  initFileShare();
+
   // save
   window.addEventListener('beforeunload', () => {
     saveForm('_auto');
@@ -708,6 +720,16 @@ $(document).ready(function () {
     if ( formVisible ) $("#this").css("backgroundColor", "#aaa");
     else $("#this").css("backgroundColor", "#eee");
     handleDouble();
+  });
+
+  // Echap : meme basculement que le bouton Zoom.
+  $(document).on("keydown", function(e) {
+    if (e.key !== "Escape" || e.repeat || e.originalEvent?.repeat ||
+        e.originalEvent?.isComposing || e.isDefaultPrevented() ||
+        $(e.target).closest("input, textarea, select, [contenteditable]:not([contenteditable=false])").length) return;
+    if ($("#col-gauche").is(":animated")) return;
+    e.preventDefault();
+    $("#btnZoom").trigger("click");
   });
 
   ////// Animation
@@ -1092,4 +1114,50 @@ function initHistory(){
    e.preventDefault();historyMove(key==='y'||e.shiftKey?1:-1);
  });
  historyQueue();
+}
+
+// Partage natif : même rendu que l'export, sans marqueurs de verrouillage.
+function initFileShare(){
+ const button=document.getElementById('btnShare');
+ const controls=document.getElementById('shareControls');
+ const status=document.getElementById('shareStatus');
+ const format=document.getElementById('exportResolution');
+ if(!window.isSecureContext || typeof navigator.share!=='function' ||
+    typeof navigator.canShare!=='function' || typeof File!=='function')return;
+ const isSVG=()=>format.value==='svg';
+ const supports=svg=>{
+   try{return navigator.canShare({files:[new File(['x'],svg?'MosaMagic.svg':'MosaMagic.png',
+     {type:svg?'image/svg+xml':'image/png'})]});}catch(e){return false;}
+ };
+ const refresh=()=>{controls.hidden=!supports(isSVG());status.textContent='';};
+ format.addEventListener('change',refresh);
+ refresh();
+ button.addEventListener('click',async()=>{
+   if(!canvasModel || button.disabled)return;
+   button.disabled=true;status.textContent='';
+   try{
+     const svg=isSVG();let file;
+     if(svg){
+       const ctx=createSVGContext();drawCanvas(null,false,true,2048,ctx);
+       file=new File([ctx.serialize()],'MosaMagic.svg',{type:'image/svg+xml'});
+     }else{
+       const out=document.createElement('canvas');
+       drawCanvas(out,false,true,Number(format.value)||2048);
+       // Encodage synchrone pour conserver l'activation utilisateur (Safari).
+       const data=out.toDataURL('image/png');
+       if(!data.startsWith('data:image/png;base64,'))throw new Error('PNG indisponible');
+       const binary=atob(data.slice(data.indexOf(',')+1));
+       const bytes=new Uint8Array(binary.length);
+       for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+       file=new File([bytes],'MosaMagic.png',{type:'image/png'});
+     }
+     const payload={files:[file]};
+     if(!navigator.canShare(payload)){
+       status.textContent='Ce fichier ne peut pas être partagé. Utilise Export.';return;
+     }
+     await navigator.share(payload);
+   }catch(e){
+     if(e.name!=='AbortError')status.textContent='Partage indisponible. Utilise Export.';
+   }finally{button.disabled=false;}
+ });
 }

@@ -127,3 +127,40 @@ textarea {
   font-size: 16px !important;
   touch-action: manipulation;
 }
+
+/* Paysage : deux colonnes à défilement indépendant, titre fixe. */
+@media (orientation: landscape) {
+  html, body {
+    overflow: hidden;
+  }
+
+  body > .container-fluid {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 1.5rem);
+    height: calc(100dvh - 1.5rem);
+  }
+
+  body > .container-fluid > .row {
+    flex: 1 1 0;
+    min-height: 0;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+
+  #col-gauche,
+  #col-droite {
+    height: 100%;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+  }
+
+  /* Deux colonnes même sous le seuil sm de Bootstrap, sauf en Zoom. */
+  #col-gauche,
+  #col-droite:not(.col-12) {
+    flex: 0 0 auto;
+    width: 50%;
+  }
+}
