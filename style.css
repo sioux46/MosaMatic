@@ -122,3 +122,8 @@ h6 {
 html, body {
   touch-action: manipulation;
 }
+
+textarea {
+  font-size: 16px !important;
+  touch-action: manipulation;
+}

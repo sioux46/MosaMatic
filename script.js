@@ -213,6 +213,87 @@ function fitPhoto(){
     proportionRatio=w/h; setDimensions(w,h); scheduleUpdate();
 }
 
+// Grammaire V1 : les catégories A-D correspondent aux quatre formes c1-c4.
+const rulePresets={custom:'',isolation:'A ! A\nA ! D',zones:'D @ bord ~ 90\nC @ centre ~ 90',group:'regroupement ~ 70',neighbors:'B + C ~ 80\nA ! A'};
+function parseRules(text){
+ const rules=[]; const errors=[];
+ text.split(/\r?\n/).forEach((raw,i)=>{
+  const line=raw.split('#')[0].trim(); if(!line)return;
+  const m=line.match(/^([A-D])\s*([!+>^@])\s*([A-D]|centre|bord|haut|bas|gauche|droite)(?:\s*~\s*(\d{1,3}))?$/i);
+  const g=line.match(/^regroupement\s*~\s*(\d{1,3})$/i);
+  if(g&&+g[1]<=100){rules.push({op:'group',strength:+g[1]});return;}
+  if(!m || (m[2]==='@')===/^[A-D]$/i.test(m[3]) || (m[4]!==undefined&&+m[4]>100)){errors.push('Ligne '+(i+1)+' : règle invalide');return;}
+  rules.push({a:'c'+('ABCD'.indexOf(m[1].toUpperCase())+1),op:m[2],b:m[2]==='@'?m[3].toLowerCase():'c'+('ABCD'.indexOf(m[3].toUpperCase())+1),strength:m[4]===undefined?null:+m[4],line:i+1});
+ });
+ return {rules,errors};
+}
+function ruleNeighbors(grid,x,y,w,h,H,L){
+ const n={left:new Set(),right:new Set(),up:new Set(),down:new Set()};
+ for(let j=y;j<y+h;j++){if(x)n.left.add(grid[j][x-1]);if(x+w<L)n.right.add(grid[j][x+w]);}
+ for(let i=x;i<x+w;i++){if(y)n.up.add(grid[y-1][i]);if(y+h<H)n.down.add(grid[y+h][i]);}
+ n.all=new Set([...n.left,...n.right,...n.up,...n.down]);return n;
+}
+function ruleZone(zone,x,y,w,h,H,L){
+ const a=(x+w/2)/L,b=(y+h/2)/H;
+ return ({centre:a>=.25&&a<=.75&&b>=.25&&b<=.75,bord:x===0||y===0||x+w===L||y+h===H,haut:b<=.5,bas:b>=.5,gauche:a<=.5,droite:a>=.5})[zone];
+}
+function ruleSatisfied(r,type,n,x,y,w,h,H,L){
+ if(r.op==='!')return !(type===r.a&&n.all.has(r.b)||type===r.b&&n.all.has(r.a));
+ if(type!==r.a)return true;
+ if(r.op==='@')return ruleZone(r.b,x,y,w,h,H,L);
+ return (r.op==='+'?n.all:r.op==='>'?n.right:n.up).has(r.b);
+}
+function ruleScore(rules,p,grid,x,y,H,L){
+ const n=ruleNeighbors(grid,x,y,p.w,p.h,H,L);let score=1;
+ for(const r of rules){
+  if(r.op==='group'){if(n.all.has(p.class))score*=1+r.strength/10;continue;}
+  const ok=ruleSatisfied(r,p.class,n,x,y,p.w,p.h,H,L);
+  if(r.strength===null){if(!ok&&(r.op==='!'||r.op==='@'))return 0; if(!ok)score*=.2;}
+  else if(!ok)score*=Math.exp(-r.strength/20);
+  // Encourager la satisfaction des obligations des pièces déjà posées.
+  if(r.b===p.class&&['+','>','^'].includes(r.op)&&(r.op==='+'?n.all:r.op==='>'?n.left:n.down).has(r.a))score*=1+(r.strength??100)/15;
+ }
+ return score;
+}
+function ruleCheck(rules,grid,placed,H,L){
+ const failures=new Map();
+ for(const p of placed){const n=ruleNeighbors(grid,p.x,p.y,p.w,p.h,H,L);for(const r of rules){if(r.strength===null&&!ruleSatisfied(r,p.type,n,p.x,p.y,p.w,p.h,H,L))failures.set(r.line,(failures.get(r.line)||0)+1);}}
+ return failures;
+}
+function refreshRules(){
+ $('#ruleControls').toggle($('#rulesEnabled').prop('checked'));
+ const parsed=parseRules($('#ruleText').val()||'');
+ $('#ruleStatus').text(parsed.errors.join(' ; ')||parsed.rules.length+' règle(s) valide(s) — Magic pour appliquer.');
+ return parsed;
+}
+function generateRuleGrid(H,L,pieces,photographic,weighting){
+ const {rules,errors}=parseRules($('#ruleText').val()||'');
+ if(errors.length){$('#ruleStatus').text(errors.join(' ; '));return;}
+ const active=pieces.filter((p,i)=>$('#tilec'+(i+1)).prop('checked')&&(!weighting||p.weight>0));
+ const attempts=Math.max(2,Math.min(24,Math.floor(400000/(H*L))));
+ let reason='';
+ for(let attempt=0;attempt<attempts;attempt++){
+  const grid=Array.from({length:H},()=>Array(L).fill(null)), ids=Array.from({length:H},()=>Array(L).fill(null));
+  const locks=new Map(), means=new Map(), placed=[];let id=0,failed=false;
+  function put(p,x,y,lock){id++;placePiece(grid,y,x,p.h,p.w,p.class);placePiece(ids,y,x,p.h,p.w,id);placed.push({x,y,w:p.w,h:p.h,type:p.class});if(lock)locks.set(id,lock);else if(photographic)means.set(id,photoHex(photoRegion(x,y,p.w,p.h,L).mean));}
+  for(const lock of lockedPieces){const p=pieces.find(p=>p.class===lock.type&&p.w===lock.w&&p.h===lock.h);if(!p||lock.x<0||lock.y<0||!canPlace(grid,lock.y,lock.x,p.h,p.w,H,L)){failed=true;reason='Pièce verrouillée incompatible avec les dimensions.';break;}put(p,lock.x,lock.y,lock);}
+  if(failed)break;
+  const fidelity=photographic?Number($('#photoFidelity').val())/100:0;
+  for(let y=0;y<H&&!failed;y++)for(let x=0;x<L;x++){
+   if(grid[y][x]!==null)continue;
+   const candidates=active.filter(p=>canPlace(grid,y,x,p.h,p.w,H,L));
+   const scores=candidates.map(p=>ruleScore(rules,p,grid,x,y,H,L)*(weighting?p.weight:25)*(photographic?(1+.8*(p.w*p.h-1))*Math.exp(-fidelity*photoRegion(x,y,p.w,p.h,L).error/350):1));
+   const total=scores.reduce((a,b)=>a+b,0);if(!(total>0)){failed=true;reason='Aucun placement autorisé dans une zone.';break;}
+   let draw=Math.random()*total;let k=0;while(k<scores.length-1&&draw>=scores[k])draw-=scores[k++];put(candidates[k],x,y,null);
+  }
+  if(failed)continue;
+  const failures=ruleCheck(rules,grid,placed,H,L);
+  if(failures.size){reason='Contraintes non satisfaites : lignes '+[...failures.keys()].join(', ');continue;}
+  renderedLocks=locks;renderGrid(grid,H,L,ids,means);$('#ruleStatus').text('Composition valide — '+rules.length+' règle(s), '+(attempt+1)+' essai(s).');return;
+ }
+ $('#ruleStatus').text('Aucune solution trouvée. '+reason+' Mosaïque précédente conservée.');
+}
+
 function generateMosaicGrid() {
 
     let H = parseInt($('#height').val());
@@ -237,6 +318,8 @@ function generateMosaicGrid() {
                 ? (weighting ? Number($('#weight' + (i + 1)).val()) : 25) : 0;
         });
     }
+
+    if ($('#rulesEnabled').prop('checked')) return generateRuleGrid(H,L,pieces,photographic,weighting);
 
     let grid = Array.from({ length: H }, () => Array(L).fill(null));
     let pieceGrid = Array.from({ length: H }, () => Array(L).fill(null));
@@ -336,7 +419,7 @@ function animagic() {
     if ( !animFlage ) animPhase++;
     animFlage = !animFlage;
     let tileTipe = "#tilec" + phase;
-    if (!lockedPieces.length && !photoActive()) $(tileTipe).trigger("click"); // préserver les pièces verrouillées
+    if (!lockedPieces.length && !photoActive() && !$('#rulesEnabled').prop('checked')) $(tileTipe).trigger("click"); // préserver les pièces verrouillées
   }, time);
 }
 
@@ -392,6 +475,9 @@ function saveForm(name) {
     }
   });
 
+  // Conserver les dimensions réelles dans les anciennes clés de sauvegarde.
+  data.width2 = data.width; data.height2 = data.height;
+  data.ruleText = $('#ruleText').val();
   data.proportionRatio = proportionRatio;
   data.photoColors = $('#photoColors').val();
   data.lockedPieces = lockedPieces;
@@ -427,6 +513,10 @@ function loadForm(name) {
     $('#weight' + i).val(data['weight' + i] ?? 25);
   }
   updateWeightControls();
+  $('#rulesEnabled').prop('checked',data.rulesEnabled===true);
+  $('#ruleText').val(data.ruleText||'');
+  $('#rulePreset').val('custom');
+  refreshRules();
 
   Object.keys(data).forEach(id => {
     if (/^(width|height)2?$/.test(id) || ["square","proportions","canvasMode"].includes(id)) return;
@@ -451,6 +541,7 @@ function loadForm(name) {
   } else setDimensions(w,h);
   syncDimensionLimit();
   syncPaletteSelect();
+  refreshRules();
 
   if ( $("#anim")[0].checked ) animagic($("#anim2").val());
   $("#submit").trigger("click");
@@ -650,7 +741,7 @@ $(document).ready(function () {
     if ($('#weighting').prop('checked')) scheduleUpdate();
   });
   $(document).on("change", "#tilec1, #tilec2, #tilec3, #tilec4", function () {
-    if ($('#weighting').prop('checked')) scheduleUpdate();
+    if ($('#weighting').prop('checked') || $('#rulesEnabled').prop('checked')) scheduleUpdate();
   });
   updateWeightControls();
   // Synchronisation des champs numériques et des curseurs.
@@ -661,7 +752,7 @@ $(document).ready(function () {
 
   ////// H & L
   $(document).on("input", "#width,#width2,#height,#height2", function () {
-    const n = Number(this.value);
+    const n = this.id.endsWith('2') ? sliderToDimension(Number(this.value)) : Number(this.value);
     if (!this.value || !Number.isInteger(n) || n < 2) return;
     const axis = this.id.startsWith('width') ? 'width' : 'height';
     if (proportionsEnabled()) {
@@ -675,13 +766,13 @@ $(document).ready(function () {
   });
   $(document).on('change','#width,#height',function(){
     if (!this.value || Number(this.value)<2 || !Number.isInteger(Number(this.value))) {
-      this.value=$('#'+this.id+'2').val();
+      this.value=sliderToDimension(Number($('#'+this.id+'2').val()));
     }
     $(this).trigger('input');
   });
   $('#proportions').on('change',function(){
     if(this.checked){
-      proportionRatio=Number($('#width2').val())/Number($('#height2').val());
+      proportionRatio=Number($('#width').val())/Number($('#height').val());
       $('#square').prop('checked',false);
     }
   });
@@ -689,14 +780,8 @@ $(document).ready(function () {
   $(document).on("input", "#square", function(e) {
     if (this.checked) $("#proportions").prop("checked",false);
     if ( $("#square")[0].checked && $("#width").val() != $("#height").val() ) {
-      if ( Number($("#height").val()) > Number($("#width").val()) ) {
-        $("#height").val($("#width").val());
-        $("#height2").val($("#width").val());
-      }
-      else {
-        $("#width").val($("#height").val());
-        $("#width2").val($("#height").val());
-      }
+      const n=Math.min(Number($("#width").val()),Number($("#height").val()));
+      setDimensions(n,n);
       $("#submit").trigger("click");
     }
   });
@@ -727,6 +812,11 @@ $(document).ready(function () {
 
   // charger les Menus
   refreshAllMenus();
+  $('#rulesEnabled').on('change',function(){refreshRules();scheduleUpdate();});
+  $('#ruleText').on('input',function(){$('#rulePreset').val('custom');refreshRules();});
+  $('#ruleText').on('change',historyQueue);
+  $('#rulePreset').on('change',function(){if(this.value!=='custom')$('#ruleText').val(rulePresets[this.value]);refreshRules();historyQueue();});
+  refreshRules();
   initHistory();
 
 });
@@ -738,10 +828,21 @@ let proportionRatio=1;
 function proportionsEnabled(){return $('#proportions').prop('checked');}
 function validRatio(r){return Number.isFinite(r)&&r>0;}
 function clampDimension(n,max){return Math.max(2,Math.min(max,Math.round(n)||2));}
+const DIMENSION_SLIDER_MAX=3000;
+function sliderToDimension(position){
+ return clampDimension(2*Math.pow(dimensionLimit()/2,position/DIMENSION_SLIDER_MAX),dimensionLimit());
+}
+function dimensionToSlider(n){
+ return Math.round(DIMENSION_SLIDER_MAX*Math.log(clampDimension(n,dimensionLimit())/2)/Math.log(dimensionLimit()/2));
+}
 function setDimensions(w,h){
  const max=dimensionLimit();
- $('#width,#width2').val(clampDimension(w,max));
- $('#height,#height2').val(clampDimension(h,max));
+ $('#width').val(clampDimension(w,max));
+ $('#height').val(clampDimension(h,max));
+ $('#width2').val(dimensionToSlider(w));
+ $('#height2').val(dimensionToSlider(h));
+ $('#width2').attr('aria-valuetext',String(clampDimension(w,max)));
+ $('#height2').attr('aria-valuetext',String(clampDimension(h,max)));
 }
 function proportionalDimensions(axis,n,max,r){
  if(!validRatio(r))r=1;
@@ -755,7 +856,8 @@ function proportionalDimensions(axis,n,max,r){
 function syncDimensionLimit(){
  const max=dimensionLimit();
  const w=Number($('#width').val()),h=Number($('#height').val());
- $('#width,#width2,#height,#height2').attr('max',max);
+ $('#width,#height').attr('max',max);
+ $('#width2,#height2').attr('max',DIMENSION_SLIDER_MAX);
  let dims=[w,h];
  if(proportionsEnabled() && (w>max||h>max||w<2||h<2)){
    dims=proportionalDimensions(proportionRatio>=1?'width':'height',Math.min(max,Math.max(w,h)),max,proportionRatio);
@@ -879,7 +981,7 @@ let historyEditing = null, historyAnimation = false;
 const HISTORY_MAX = 31, HISTORY_BYTES = 64 * 1024 * 1024;
 function historySnapshot(){
  const fields = {};
- document.querySelectorAll('#mosaicForm input:not([type=file]), #mosaicForm select').forEach(el=>{
+ document.querySelectorAll('#mosaicForm input:not([type=file]), #mosaicForm select, #mosaicForm textarea').forEach(el=>{
    if(el.id && el.id !== 'anim') fields[el.id]=el.type==='checkbox'?el.checked:el.value;
  });
  const locks=lockedPieces.map(p=>({...p}));
@@ -943,10 +1045,11 @@ function historyRestore(state){
    }
    $('#anim').prop('checked',false);animPhase=state.phase;animFlage=state.flag;
    proportionRatio=state.ratio;
+   setDimensions(Number($('#width').val()),Number($('#height').val()));
    lockedPieces=state.locks.map(p=>({...p}));
    renderedLocks=new Map(state.links.filter(([,i])=>i>=0).map(([id,i])=>[id,lockedPieces[i]]));
    canvasModel=state.model;canvasGeometry=null;
-   refreshPhotoControls();updateWeightControls();updateNuances();syncPaletteSelect();mountCanvas();
+   refreshPhotoControls();updateWeightControls();refreshRules();updateNuances();syncPaletteSelect();mountCanvas();
  }finally{historyRestoring=false;historyButtons();}
 }
 function historyMove(delta){

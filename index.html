@@ -157,6 +157,20 @@
           </div>
         </div>
         <div class="gap mb-3"></div> <!-- gap -->
+        <div class="form-check form-switch mb-2">
+          <input id="rulesEnabled" class="form-check-input" type="checkbox">
+          <label class="form-check-label" for="rulesEnabled">Règles</label>
+        </div>
+        <div id="ruleControls" class="mb-2" style="display:none">
+          <select id="rulePreset" class="form-select form-select-sm mb-2" aria-label="Modèle de règles">
+            <option value="custom">Personnalisées</option><option value="isolation">Isolation</option><option value="zones">Centre et bord</option><option value="group">Regroupement</option><option value="neighbors">Voisinages</option>
+          </select>
+          <label for="ruleText" class="small">A : 1×1 · B : 2×2 · C : 2×1 · D : 1×2</label>
+          <textarea id="ruleText" class="form-control form-control-sm font-monospace" rows="5" maxlength="4000" spellcheck="false" placeholder="Saisir les règles ici…"></textarea>
+          <div id="ruleStatus" class="small mt-1" role="status" aria-live="polite"></div>
+          <details class="small mt-1"><summary>Syntaxe</summary> A ! B : interdit · A + B : voisin · A &gt; B : à droite · A ^ B : au-dessus · A @ centre/bord/haut/bas/gauche/droite · regroupement ~ 50. Sans ~ : obligatoire ; ~ 0 à 100 : préférence. # : commentaire. Magic applique les règles.</details>
+        </div>
+        <div class="gap mb-3"></div>
         <!--                    Large/Haut-->
         <div class="row mb-2">
           <div class="col-12">
@@ -189,7 +203,7 @@
             </div>
           </div>
           <div class="col">
-            <input id="width2" type="range" class="form-range" min="2" max="500" step="1" value="5">
+            <input id="width2" type="range" class="form-range" min="0" max="3000" step="1" value="498" aria-label="Largeur (échelle logarithmique)">
           </div>
         </div>
         <!---->
@@ -201,7 +215,7 @@
             </div>
           </div>
           <div class="col">
-            <input id="height2" type="range" class="form-range" min="2" max="500" step="1" value="5">
+            <input id="height2" type="range" class="form-range" min="0" max="3000" step="1" value="498" aria-label="Hauteur (échelle logarithmique)">
           </div>
         </div>
         <!--                    Angles-->
@@ -367,8 +381,8 @@
         <div class="row mb-2" id="exportControls">
           <div class="col-12">
             <div class="input-group input-group-sm">
-              <select id="exportResolution" class="form-select" aria-label="Format d’export"><option value="256">PNG — 256 px</option><option value="512">PNG — 512 px</option><option value="1024">PNG — 1024 px</option><option value="2048" selected>PNG — 2048 px</option><option value="4096">PNG — 4096 px</option><option value="svg">SVG — Vectoriel</option></select>
-              <button id="btnCapture" type="button" class="btn btn-light">Export</button>
+              <select id="exportResolution" class="form-select w-50" aria-label="Format d’export"><option value="256">PNG — 256 px</option><option value="512">PNG — 512 px</option><option value="1024">PNG — 1024 px</option><option value="2048" selected>PNG — 2048 px</option><option value="4096">PNG — 4096 px</option><option value="svg">SVG — Vectoriel</option></select>
+              <button id="btnCapture" type="button" class="btn btn-light w-50">Export</button>
             </div>
           </div>
         </div>
