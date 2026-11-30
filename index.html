@@ -2,8 +2,7 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <!--<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">-->
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <title>MosaMagic</title>
     <link rel="icon" href="billeJauneSmall.png" type="image/png">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
@@ -458,6 +457,12 @@
               <option value="">Supprimer…</option>
             </select>
           </div>
+        </div>
+        <div class="row mb-2">
+          <div class="col-6"><button id="btnImportMM" type="button" class="btn btn-sm btn-light w-100">Importer .mm</button></div>
+          <div class="col-6"><button id="btnExportMM" type="button" class="btn btn-sm btn-light w-100">Exporter .mm</button></div>
+          <input id="mmFile" type="file" accept=".mm,application/json" hidden>
+          <small id="mmStatus" class="col-12" role="status" aria-live="polite"></small>
         </div>
         <div class="gap mb-3"></div> <!-- gap -->
         <div class="row mb-2">

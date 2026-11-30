@@ -202,7 +202,7 @@ function choosePhotoPiece(pieces,grid,y,x,H,L) {
 function refreshPhotoControls(){
     $('#photoControls').toggle($('#photoMode').prop('checked'));
     $('#photoValue').text($('#photoFidelity').val()+' %');
-    $('#photoStatus').text(photoImage?'Image locale chargée':'Choisis une photographie.');
+    $('#photoStatus').text(photoImage?'Image locale chargée':canvasModel?.importedPhoto?'Composition importée — photographie source absente.':'Choisis une photographie.');
 }
 function fitPhoto(){
     if(!photoImage)return;
@@ -375,7 +375,9 @@ function renderGrid(grid, H, L, pieceGrid, photoMeans = new Map()) {
         if (!pieces.has(id)) pieces.set(id,{id,x,y,w:1,h:1,type:grid[y][x],shade:lock?lock.shade:Math.random()*2-1,photo:photoMeans.get(id)});
         const p=pieces.get(id); p.w=Math.max(p.w,x-p.x+1); p.h=Math.max(p.h,y-p.y+1);
     }
+    const wasImportedPhoto=canvasModel?.importedPhoto;
     canvasModel={H,L,pieceGrid,pieces};
+    if(wasImportedPhoto)refreshPhotoControls();
     mountCanvas();
     historyQueue();
 }
@@ -491,8 +493,10 @@ function saveForm(name) {
   data.photoColors = $('#photoColors').val();
   data.lockedPieces = lockedPieces;
   data.paletteSelect = $("#paletteSelect").val();
-  localStorage.setItem('mosaic_' + name, JSON.stringify(data));
-  if ( name != "_auto" ) alert(name + '" enregistrée');
+  try {
+    localStorage.setItem('mosaic_' + name, JSON.stringify(name !== '_auto' && canvasModel?.portable ? makeMM(name.slice(0,255)) : data));
+  } catch(e) { if(name !== '_auto') alert('Sauvegarde impossible : espace local insuffisant ou indisponible.'); return; }
+  if ( name != "_auto" ) alert(name + ' enregistrée');
 }
 
 //////
@@ -504,6 +508,10 @@ function loadForm(name) {
   }
   //refreshSaveSelect();
   const data = JSON.parse(saved);
+  if(data.format === "MosaMagic") {
+    try { applyMM(validateMM(data)); } catch(e) { alert("Sauvegarde .mm invalide : " + e.message); }
+    return;
+  }
   clearInterval(timer);
   $("#proportions,#square").prop("checked",false);
   syncDimensionLimit();
@@ -688,6 +696,7 @@ $(document).ready(function () {
   });
 
   initFileShare();
+  initMMFiles();
 
   // save
   window.addEventListener('beforeunload', () => {
@@ -897,7 +906,7 @@ function mountCanvas(){
 function canvasPieceColor(p,palette,mode,intensity){
  const lock=renderedLocks.get(p.id);if(lock)return lock.color;
  let base=palette[Number(p.type.slice(1))-1]||'#ffffff';
- if(photoActive()&&p.photo){const pal=mode==='extracted'?photoPalette:palette;base=mode==='free'||!pal.length?p.photo:photoHex(photoNearest(photoRGB(p.photo),pal.map(photoRGB)));}
+ if((photoActive()||canvasModel?.importedPhoto && $('#photoMode').prop('checked'))&&p.photo){const pal=mode==='extracted'?photoPalette:palette;base=mode==='free'||!pal.length?p.photo:photoHex(photoNearest(photoRGB(p.photo),pal.map(photoRGB)));}
  return nuanceColor(base,p.shade,intensity);
 }
 function roundedCell(ctx,x,y,w,h,r){
@@ -927,7 +936,7 @@ function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
  ctx.save();if(checked('rogner'))ctx.clip();
  const innerR=Math.max(0,radius-frame);roundedCell(ctx,frame,frame,width-2*frame,height-2*frame,[innerR,innerR,innerR,innerR]);ctx.fillStyle=checked('back')?$('#backColor').val():'#fff';ctx.fill();
  const palette=currentPaletteColors(),mode=$('#photoColors').val(),intensity=checked('nuances')?val('nuanceIntensity'):0;
- const visible=[false,...[1,2,3,4].map(i=>checked('tilec'+i))], fusion=checked('fusion'), photographic=photoActive();
+ const visible=[false,...[1,2,3,4].map(i=>checked('tilec'+i))], fusion=checked('fusion'), photographic=photoActive()||m.importedPhoto && checked('photoMode');
  const colors=new Map(), keys=new Map();for(const p of pieces.values()){colors.set(p.id,canvasPieceColor(p,palette,mode,intensity));keys.set(p.id,fusion?(photographic?colors.get(p.id):p.type):p.id);}
  const bw=cell*.45*val('borderSize')/100, rad=Math.min(cell/2,val('angle')*unit), border=$('#borderColor').val();
  for(let y=0;y<H;y++)for(let x=0;x<L;x++){
@@ -1161,3 +1170,116 @@ function initFileShare(){
    }finally{button.disabled=false;}
  });
 }
+
+// Fichiers portables : géométrie exacte, sans image source ni grille redondante.
+const MM_MAX_BYTES = 64 * 1024 * 1024;
+function makeMM(name){
+ const state=historySnapshot(), m=state.model;
+ if(!m)throw new Error('Aucune mosaïque.');
+ state.fields.width=String(m.L);state.fields.height=String(m.H);
+ state.fields.width2=String(dimensionToSlider(m.L));state.fields.height2=String(dimensionToSlider(m.H));
+ return {format:'MosaMagic',version:1,name,fields:state.fields,ratio:state.ratio,
+   H:m.H,L:m.L,photographic:!!(photoActive()||m.importedPhoto && $('#photoMode').prop('checked')),
+   palette:state.palette,pieces:Array.from(m.pieces.values(),p=>({...p,lock:renderedLocks.get(p.id)?.color})),
+   phase:state.phase,flag:state.flag};
+}
+function validateMM(data){
+ const fail=()=>{throw new Error('Structure ou valeurs incompatibles.');};
+ const hex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+ const color=v=>hex(v)||typeof v==='string'&&/^rgb\((\d{1,3}),(\d{1,3}),(\d{1,3})\)$/.test(v)&&v.match(/\d+/g).every(n=>Number(n)<=255);
+ if(!data||data.format!=='MosaMagic'||data.version!==1)throw new Error('Format ou version non pris en charge.');
+ const {H,L}=data;
+ if(![H,L].every(n=>Number.isInteger(n)&&n>=2&&n<=dimensionLimit())||!Array.isArray(data.pieces)||data.pieces.length>H*L||!data.fields||typeof data.fields!=='object'||!validRatio(data.ratio)||typeof data.photographic!=='boolean'||!Array.isArray(data.palette)||data.palette.length>4||!data.palette.every(hex)||typeof data.name!=='string'||data.name.length>255)fail();
+ const fields={};
+ document.querySelectorAll('#mosaicForm input:not([type=file]), #mosaicForm select, #mosaicForm textarea').forEach(el=>{
+   if(!el.id||el.id==='anim')return;
+   const v=data.fields[el.id];
+   if(el.type==='checkbox'){if(typeof v!=='boolean')fail();}
+   else if(typeof v!=='string')fail();
+   else if(el.type==='color'){if(!hex(v))fail();}
+   else if(el.type==='range'||el.type==='number'){
+     if(!v.trim()||!Number.isFinite(Number(v))||Number(v)<Number(el.min)||Number(v)>Number(el.max))fail();
+   }else if(el.tagName==='SELECT'){if(!Array.from(el.options).some(o=>o.value===v))fail();}
+   else if(v.length>4000)fail();
+   fields[el.id]=v;
+ });
+ if(Number(fields.width)!==L||Number(fields.height)!==H)fail();
+ const pieceGrid=Array.from({length:H},()=>Array(L).fill(null)),pieces=new Map(),locks=[],links=[];
+ const shapes={c0:[1,1],c1:[1,1],c2:[2,2],c3:[2,1],c4:[1,2]};
+ let covered=0;
+ for(const p of data.pieces){
+   if(!p||!Object.prototype.hasOwnProperty.call(shapes,p.type)||![p.id,p.x,p.y,p.w,p.h].every(Number.isSafeInteger)||p.id<1||pieces.has(p.id)||p.x<0||p.y<0||p.x+p.w>L||p.y+p.h>H||p.w!==shapes[p.type][0]||p.h!==shapes[p.type][1]||!Number.isFinite(p.shade)||Math.abs(p.shade)>1||p.photo!==undefined&&!hex(p.photo)||p.lock!==undefined&&(!color(p.lock)||p.type==='c0'))fail();
+   const q={id:p.id,x:p.x,y:p.y,w:p.w,h:p.h,type:p.type,shade:p.shade,photo:p.photo};
+   for(let y=p.y;y<p.y+p.h;y++)for(let x=p.x;x<p.x+p.w;x++){if(pieceGrid[y][x]!==null)fail();pieceGrid[y][x]=p.id;covered++;}
+   pieces.set(p.id,q);
+   if(p.lock!==undefined){links.push([p.id,locks.length]);locks.push({x:p.x,y:p.y,w:p.w,h:p.h,type:p.type,shade:p.shade,color:p.lock});}
+ }
+ if(covered!==H*L)fail();
+ return {name:data.name,fields,model:{H,L,pieceGrid,pieces,portable:true,importedPhoto:data.photographic},locks,links,ratio:data.ratio,image:null,palette:data.palette.slice(),preview:'',phase:Number.isInteger(data.phase)&&data.phase>=1&&data.phase<=5?data.phase:1,flag:data.flag!==false};
+}
+function applyMM(state){
+ historyEditing=null;
+ if(historyAnimation){clearInterval(timer);timer=null;historyAnimation=false;$('#anim').prop('checked',false);}
+ historyFlush();
+ historyRestore(state);
+ $('#saveName').val(state.name);
+ historyCommit();
+}
+function initMMFiles(){
+ const file=document.getElementById('mmFile'),status=document.getElementById('mmStatus');
+ $('#btnImportMM').on('click',()=>file.click());
+ $('#btnExportMM').on('click',async()=>{
+   const button=document.getElementById('btnExportMM');
+   if(button.disabled)return;
+   button.disabled=true;status.textContent='';
+   try{
+     const name=($('#saveName').val().trim()||'MosaMagic').slice(0,255);
+     const json=JSON.stringify(makeMM(name));
+     const blob=new Blob([json],{type:'application/octet-stream'});
+     if(blob.size>MM_MAX_BYTES)throw new Error('Fichier trop volumineux.');
+     const filename=name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/\.mm$/i,'')+'.mm';
+     const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||
+       (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+     if(mobile&&window.isSecureContext&&typeof navigator.share==='function'&&
+        typeof navigator.canShare==='function'&&typeof File==='function'){
+       const payload={files:[new File([blob],filename,{type:blob.type})]};
+       let supported=false;
+       try{supported=navigator.canShare(payload);}catch(e){}
+       if(supported){
+         try{await navigator.share(payload);status.textContent='Partage .mm terminé.';return;}
+         catch(e){if(e.name==='AbortError')return;}
+       }
+     }
+     const url=URL.createObjectURL(blob),link=document.createElement('a');
+     link.href=url;link.download=filename;
+     document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+     status.textContent='Fichier .mm préparé.';
+   }catch(e){status.textContent='Export impossible : '+e.message;}
+   finally{button.disabled=false;}
+ });
+ file.addEventListener('change',async()=>{
+   const selected=file.files[0];file.value='';if(!selected)return;
+   $('#btnImportMM').prop('disabled',true);
+   try{
+     if(selected.size>MM_MAX_BYTES)throw new Error('Fichier trop volumineux (64 Mio maximum).');
+     const state=validateMM(JSON.parse(await selected.text()));
+     applyMM(state);status.textContent='Mosaïque importée. Tu peux la sauvegarder localement.';
+   }catch(e){status.textContent='Import impossible : '+e.message;}
+   finally{$('#btnImportMM').prop('disabled',false);}
+ });
+}
+
+
+// Safari iOS peut ignorer les restrictions de zoom du viewport.
+// Ne bloquer que les gestes multipoints, jamais le défilement à un doigt.
+function preventMosaicPageGesture(event) {
+  if (event.cancelable) event.preventDefault();
+}
+['gesturestart', 'gesturechange'].forEach(type => {
+  document.addEventListener(type, preventMosaicPageGesture, {passive: false});
+});
+['touchstart', 'touchmove'].forEach(type => {
+  document.addEventListener(type, event => {
+    if (event.touches.length > 1) preventMosaicPageGesture(event);
+  }, {passive: false});
+});

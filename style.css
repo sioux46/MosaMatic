@@ -164,3 +164,14 @@ textarea {
     width: 50%;
   }
 }
+
+/* Mobile tactile : conserver le défilement, sans zoom de page. */
+@media (any-pointer: coarse) {
+  html, body, #col-gauche, #col-droite, textarea {
+    touch-action: pan-x pan-y;
+  }
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+  select, textarea {
+    font-size: 16px !important;
+  }
+}
