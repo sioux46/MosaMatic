@@ -156,43 +156,6 @@
             <div class="col-auto" style="min-width:3.5rem;text-align:right;"><output id="weightValue4" for="weight4">25</output></div>
           </div>
         </div>
-        <div class="gap mb-2"></div> <!-- gap -->
-        <div class="form-check form-switch mb-2">
-          <input id="rulesEnabled" class="form-check-input" type="checkbox">
-          <label class="form-check-label" for="rulesEnabled">Règles</label>
-        </div>
-        <div id="ruleControls" class="mb-2" style="display:none">
-          <select id="rulePreset" class="form-select form-select-sm mb-2" aria-label="Modèle de règles">
-            <option value="custom">Personnalisées</option><option value="isolation">Isolation</option><option value="zones">Centre et bord</option><option value="group">Regroupement</option><option value="neighbors">Voisinages</option>
-          </select>
-          <label for="ruleText" class="small">11 : 1×1 · 22 : 2×2 · 21 : 2×1 · 12 : 1×2</label>
-          <textarea id="ruleText" class="form-control form-control-sm font-monospace" rows="5" maxlength="4000" spellcheck="false" placeholder="Saisir les règles ici…"></textarea>
-          <div id="ruleStatus" class="small mt-1" role="status" aria-live="polite"></div>
-          <details class="small mt-2">
-            <summary class="fw-bold">Syntaxe des règles</summary>
-            <div class="border rounded p-2 mt-2">
-              <h6 class="mb-2">Catégories de pièces</h6>
-              <div class="row g-1 text-center mb-3"><div class="col-3"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="14" y="14" width="20" height="20" rx="1" fill="currentColor" opacity=".55"/></svg><div><strong>11</strong> : 1×1</div></div><div class="col-3"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="1" fill="currentColor" opacity=".55"/></svg><div><strong>22</strong> : 2×2</div></div><div class="col-3"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="4" y="14" width="40" height="20" rx="1" fill="currentColor" opacity=".55"/></svg><div><strong>21</strong> : 2×1</div></div><div class="col-3"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="14" y="4" width="20" height="40" rx="1" fill="currentColor" opacity=".55"/></svg><div><strong>12</strong> : 1×2</div></div></div><h6>Voisinage</h6><table class="table table-sm align-middle mb-2"><thead><tr><th scope="col">Règle</th><th scope="col">Signification</th></tr></thead><tbody><tr><td class="text-nowrap"><code>11 ! 22</code></td><td>Les 11 et 22 ne se touchent pas</td></tr><tr><td class="text-nowrap"><code>11 ! 11</code></td><td>Les 11 sont isolés</td></tr><tr><td class="text-nowrap"><code>11 + 22</code></td><td>Chaque 11 touche au moins un 22</td></tr><tr><td class="text-nowrap"><code>11 &gt; 22</code></td><td>Chaque 11 a un 22 à droite</td></tr><tr><td class="text-nowrap"><code>11 ^ 22</code></td><td>Chaque 11 a un 22 au-dessus</td></tr></tbody></table><p>Contacts par les côtés uniquement.</p><h6>Localisation</h6><table class="table table-sm align-middle mb-2"><thead><tr><th scope="col">Règle</th><th scope="col">Signification</th></tr></thead><tbody><tr><td class="text-nowrap"><code>11 @ centre</code></td><td>Centre de la pièce dans la moitié centrale des deux dimensions</td></tr><tr><td class="text-nowrap"><code>11 @ bord</code></td><td>Pièce touchant la périphérie</td></tr><tr><td class="text-nowrap"><code>11 @ haut</code></td><td>Centre dans la moitié supérieure</td></tr><tr><td class="text-nowrap"><code>11 @ bas</code></td><td>Centre dans la moitié inférieure</td></tr><tr><td class="text-nowrap"><code>11 @ gauche</code></td><td>Centre dans la moitié gauche</td></tr><tr><td class="text-nowrap"><code>11 @ droite</code></td><td>Centre dans la moitié droite</td></tr></tbody></table><h6>Obligations et préférences</h6><table class="table table-sm align-middle mb-2"><thead><tr><th scope="col">Règle</th><th scope="col">Signification</th></tr></thead><tbody><tr><td class="text-nowrap"><code>11 ! 22</code></td><td>Obligation</td></tr><tr><td class="text-nowrap"><code>11 ! 22 ~ 80</code></td><td>Préférence forte</td></tr><tr><td class="text-nowrap"><code>11 ! 22 ~ 20</code></td><td>Préférence faible</td></tr><tr><td class="text-nowrap"><code>regroupement ~ 50</code></td><td>Favoriser les voisins de même catégorie</td></tr></tbody></table><ul class="ps-3 mb-2">
-                <li><strong>Sans <code>~</code> :</strong> la règle doit impérativement être respectée.</li>
-                <li><strong>Avec <code>~ n</code> :</strong> la règle est une préférence. Plus la valeur de <code>n</code> est élevée, plus le générateur cherche à respecter cette règle, sans toutefois le garantir.</li>
-                <li><strong>Intensité :</strong> de 0 (aucune influence) à 100 (préférence maximale).</li>
-                <li><strong>Regroupement :</strong> favorise le rapprochement des pièces de même type. Cette règle est toujours une préférence et doit donc comporter une intensité.</li>
-              </ul>
-              <p><code>11 ! 22 ~ 100</code> reste une préférence, contrairement à <code>11 ! 22</code> qui est une obligation.</p>
-              <h6>Exemple de composition</h6>
-              <pre class="border rounded p-2 mb-2" style="white-space:pre-wrap"><code># Isoler les petites pièces
-11 ! 11
-
-# Favoriser les voisinages 22-21
-22 + 21 ~ 80
-
-# Placer les 12 en périphérie
-12 @ bord ~ 90</code></pre>
-              <p class="mb-0">Une règle par ligne. <code>#</code> introduit un commentaire. Magic applique les règles.</p>
-            </div>
-          </details>
-        </div>
-        <div class="gap mb-2"></div>
         <!--                    Large/Haut-->
         <div class="row mb-2">
           <div class="col-12">
@@ -295,7 +258,43 @@
           </div>
         </div>
         <!---->
-          <div class="gap mb-3"></div> <!-- gap -->
+        <div class="gap mb-2"></div> <!-- gap -->
+        <div class="form-check form-switch mb-2">
+          <input id="rulesEnabled" class="form-check-input" type="checkbox">
+          <label class="form-check-label" for="rulesEnabled">Règles</label>
+        </div>
+        <div id="ruleControls" class="mb-2" style="display:none">
+          <select id="rulePreset" class="form-select form-select-sm mb-2" aria-label="Modèle de règles">
+            <option value="custom">Personnalisées</option><option value="isolation">Isolation</option><option value="zones">Centre et bord</option><option value="group">Regroupement</option><option value="neighbors">Voisinages</option>
+          </select>
+          <label for="ruleText" class="small">11 : 1×1 · 22 : 2×2 · 21 : 2×1 · 12 : 1×2</label>
+          <textarea id="ruleText" class="form-control form-control-sm font-monospace" rows="5" maxlength="4000" spellcheck="false" placeholder="Saisir les règles ici…"></textarea>
+          <div id="ruleStatus" class="small mt-1" role="status" aria-live="polite"></div>
+          <details class="small mt-2">
+            <summary class="fw-bold">Syntaxe des règles</summary>
+            <div class="border rounded p-2 mt-2">
+              <h6 class="mb-2">Catégories de pièces</h6>
+              <div class="row g-1 text-center mb-3"><div class="col-3"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="14" y="14" width="20" height="20" rx="1" fill="currentColor" opacity=".55"/></svg><div><strong>11</strong> : 1×1</div></div><div class="col-3"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="1" fill="currentColor" opacity=".55"/></svg><div><strong>22</strong> : 2×2</div></div><div class="col-3"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="4" y="14" width="40" height="20" rx="1" fill="currentColor" opacity=".55"/></svg><div><strong>21</strong> : 2×1</div></div><div class="col-3"><svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="14" y="4" width="20" height="40" rx="1" fill="currentColor" opacity=".55"/></svg><div><strong>12</strong> : 1×2</div></div></div><h6>Voisinage</h6><table class="table table-sm align-middle mb-2"><thead><tr><th scope="col">Règle</th><th scope="col">Signification</th></tr></thead><tbody><tr><td class="text-nowrap"><code>11 ! 22</code></td><td>Les 11 et 22 ne se touchent pas</td></tr><tr><td class="text-nowrap"><code>11 ! 11</code></td><td>Les 11 sont isolés</td></tr><tr><td class="text-nowrap"><code>11 + 22</code></td><td>Chaque 11 touche au moins un 22</td></tr><tr><td class="text-nowrap"><code>11 &gt; 22</code></td><td>Chaque 11 a un 22 à droite</td></tr><tr><td class="text-nowrap"><code>11 ^ 22</code></td><td>Chaque 11 a un 22 au-dessus</td></tr></tbody></table><p>Contacts par les côtés uniquement.</p><h6>Localisation</h6><table class="table table-sm align-middle mb-2"><thead><tr><th scope="col">Règle</th><th scope="col">Signification</th></tr></thead><tbody><tr><td class="text-nowrap"><code>11 @ centre</code></td><td>Centre de la pièce dans la moitié centrale des deux dimensions</td></tr><tr><td class="text-nowrap"><code>11 @ bord</code></td><td>Pièce touchant la périphérie</td></tr><tr><td class="text-nowrap"><code>11 @ haut</code></td><td>Centre dans la moitié supérieure</td></tr><tr><td class="text-nowrap"><code>11 @ bas</code></td><td>Centre dans la moitié inférieure</td></tr><tr><td class="text-nowrap"><code>11 @ gauche</code></td><td>Centre dans la moitié gauche</td></tr><tr><td class="text-nowrap"><code>11 @ droite</code></td><td>Centre dans la moitié droite</td></tr></tbody></table><h6>Obligations et préférences</h6><table class="table table-sm align-middle mb-2"><thead><tr><th scope="col">Règle</th><th scope="col">Signification</th></tr></thead><tbody><tr><td class="text-nowrap"><code>11 ! 22</code></td><td>Obligation</td></tr><tr><td class="text-nowrap"><code>11 ! 22 ~ 80</code></td><td>Préférence forte</td></tr><tr><td class="text-nowrap"><code>11 ! 22 ~ 20</code></td><td>Préférence faible</td></tr><tr><td class="text-nowrap"><code>regroupement ~ 50</code></td><td>Favoriser les voisins de même catégorie</td></tr></tbody></table><ul class="ps-3 mb-2">
+                <li><strong>Sans <code>~</code> :</strong> la règle doit impérativement être respectée.</li>
+                <li><strong>Avec <code>~ n</code> :</strong> la règle est une préférence. Plus la valeur de <code>n</code> est élevée, plus le générateur cherche à respecter cette règle, sans toutefois le garantir.</li>
+                <li><strong>Intensité :</strong> de 0 (aucune influence) à 100 (préférence maximale).</li>
+                <li><strong>Regroupement :</strong> favorise le rapprochement des pièces de même type. Cette règle est toujours une préférence et doit donc comporter une intensité.</li>
+              </ul>
+              <p><code>11 ! 22 ~ 100</code> reste une préférence, contrairement à <code>11 ! 22</code> qui est une obligation.</p>
+              <h6>Exemple de composition</h6>
+              <pre class="border rounded p-2 mb-2" style="white-space:pre-wrap"><code># Isoler les petites pièces
+11 ! 11
+
+# Favoriser les voisinages 22-21
+22 + 21 ~ 80
+
+# Placer les 12 en périphérie
+12 @ bord ~ 90</code></pre>
+              <p class="mb-0">Une règle par ligne. <code>#</code> introduit un commentaire. Magic applique les règles.</p>
+            </div>
+          </details>
+        </div>
+        <div class="gap mb-2"></div>
         <!--                   Cadre  -->
         <div class="row mb-2">
           <div class="col-5">
