@@ -1301,3 +1301,115 @@ function preventMosaicPageGesture(event) {
     if (event.touches.length > 1) preventMosaicPageGesture(event);
   }, {passive: false});
 });
+
+// Infobulles : survol souris ou appui tactile prolongé.
+(() => {
+  let pending = 0, expiry = 0, active = null, touch = null, suppress = null;
+  const tip = document.createElement('div');
+  tip.className = 'mm-tooltip';
+  tip.setAttribute('role', 'tooltip');
+  tip.id = 'mmTooltip';
+  tip.hidden = true;
+  document.body.appendChild(tip);
+  function target(node) {
+    const el = node instanceof Element ? node : null;
+    return el?.closest('[data-mm-tip]') || el?.closest('label')?.control?.closest('[data-mm-tip]') || null;
+  }
+  function hide() {
+    clearTimeout(pending); clearTimeout(expiry);
+    if (active) {
+      const ids = (active.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== tip.id);
+      if (ids.length) active.setAttribute('aria-describedby', ids.join(' '));
+      else active.removeAttribute('aria-describedby');
+    }
+    active = null; tip.hidden = true;
+  }
+  function arm(el, onShow) {
+    hide();
+    if (!el) return;
+    pending = setTimeout(() => {
+      if (!el.isConnected || !el.getClientRects().length) return;
+      active = el; tip.textContent = el.dataset.mmTip; tip.hidden = false;
+      el.setAttribute('aria-describedby', [el.getAttribute('aria-describedby'), tip.id].filter(Boolean).join(' '));
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + (r.width-w)/2)) + 'px';
+      tip.style.top = Math.max(8, Math.min(innerHeight-h-8, r.top >= h+8 ? r.top-h-8 : r.bottom+8)) + 'px';
+      if (onShow) onShow();
+      expiry = setTimeout(hide, 3000);
+    }, 600);
+  }
+  // Sur iOS, neutraliser le geste natif avant la sélection de texte.
+  const appleTouch = /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let applePress = null;
+  function touchControl(node) {
+    const el = target(node);
+    return el && el.matches('button,input[type="checkbox"],input[type="radio"]') ? el : null;
+  }
+  if (appleTouch) {
+    document.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1) { applePress = null; hide(); return; }
+      const el = touchControl(e.target);
+      if (!el || el.disabled || !e.cancelable) return;
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      applePress = {id:t.identifier,x:t.clientX,y:t.clientY,el,shown:false};
+      arm(el, () => { if (applePress) applePress.shown = true; });
+    }, {capture:true,passive:false});
+    document.addEventListener('touchmove', e => {
+      if (!applePress) return;
+      const t = Array.from(e.changedTouches).find(t => t.identifier === applePress.id);
+      if (t && Math.hypot(t.clientX-applePress.x,t.clientY-applePress.y)>10) {
+        applePress = null; hide();
+      }
+    }, {passive:true});
+    document.addEventListener('touchend', e => {
+      if (!applePress || !Array.from(e.changedTouches).some(t => t.identifier === applePress.id)) return;
+      const press = applePress; applePress = null; clearTimeout(pending);
+      if (e.cancelable) e.preventDefault();
+      if (!press.shown && press.el.isConnected && !press.el.disabled) press.el.click();
+    }, {capture:true,passive:false});
+    document.addEventListener('touchcancel', () => { applePress = null; hide(); });
+    document.addEventListener('selectstart', e => {
+      if (touchControl(e.target)) e.preventDefault();
+    }, true);
+  }
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType === 'mouse' && target(e.target) !== target(e.relatedTarget)) arm(target(e.target));
+  });
+  document.addEventListener('pointerout', e => {
+    if (e.pointerType === 'mouse' && target(e.target) !== target(e.relatedTarget)) hide();
+  });
+  document.addEventListener('pointerdown', e => {
+    if (appleTouch && e.pointerType === 'touch') return;
+    hide(); suppress = null; touch = null;
+    const el = target(e.target);
+    if (e.pointerType !== 'touch' || !el || !e.isPrimary) return;
+    // Les champs à manipulation directe gardent leur comportement natif.
+    if (el.matches('input:not([type="checkbox"]):not([type="radio"])')) return;
+    touch = {id:e.pointerId,x:e.clientX,y:e.clientY,el,shown:false};
+    arm(el, () => { if (touch) touch.shown = true; });
+  }, true);
+  document.addEventListener('pointermove', e => {
+    if (touch && e.pointerId === touch.id && Math.hypot(e.clientX-touch.x,e.clientY-touch.y)>10) { touch=null; hide(); }
+  }, {passive:true});
+  document.addEventListener('pointerup', e => {
+    if (!touch || e.pointerId !== touch.id) return;
+    clearTimeout(pending);
+    if (touch.shown) suppress = touch.el;
+    touch = null;
+  }, true);
+  document.addEventListener('pointercancel', () => { touch=null; hide(); });
+  document.addEventListener('click', e => {
+    if (suppress && target(e.target) === suppress) { e.preventDefault(); e.stopImmediatePropagation(); }
+    suppress = null;
+  }, true);
+  document.addEventListener('contextmenu', e => {
+    if ((touch && target(e.target) === touch.el) || (appleTouch && touchControl(e.target))) e.preventDefault();
+  });
+  document.addEventListener('scroll', () => { touch=null; applePress=null; hide(); }, true);
+  window.addEventListener('resize', hide);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+  document.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) arm(target(e.target)); });
+  document.addEventListener('focusout', hide);
+})();

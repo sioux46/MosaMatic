@@ -175,3 +175,42 @@ textarea {
     font-size: 16px !important;
   }
 }
+
+/* Infobulles MosaMagic : hors des colonnes à défilement. */
+.mm-tooltip {
+  position: fixed;
+  z-index: 1090;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #252525;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 2px 8px #0003;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+/* Empêcher la loupe native lors des appuis prolongés */
+@media (any-pointer: coarse) {
+  button[data-mm-tip],
+  input[type="checkbox"][data-mm-tip],
+  label:has(+ [data-mm-tip]),
+  [data-mm-tip] + label {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/* Inclure le conteneur du switch et ses libellés sur écran tactile. */
+@media (any-pointer: coarse) {
+  .form-check:has(input[data-mm-tip]),
+  .form-check:has(input[data-mm-tip]) label,
+  button[data-mm-tip] * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}

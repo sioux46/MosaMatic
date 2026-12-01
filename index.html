@@ -17,7 +17,7 @@
       <form id="mosaicForm" style="position:relative;">
         <!-- Mode photographique -->
         <div class="form-check form-switch mb-2">
-          <input id="photoMode" class="form-check-input" type="checkbox">
+          <input id="photoMode" class="form-check-input" type="checkbox" data-mm-tip="Créer une mosaïque à partir d’une photographie.">
           <label class="form-check-label" for="photoMode">Mode photographique</label>
         </div>
         <div id="photoControls" class="mb-3" style="display:none">
@@ -57,8 +57,8 @@
             </div>
           </div>
           <div class="col-auto d-flex gap-1">
-            <button id="paletteRandom" type="button" class="btn btn-sm btn-outline-secondary" title="Palette aléatoire" aria-label="Palette aléatoire">🎲</button>
-            <button id="paletteShuffle" type="button" class="btn btn-sm btn-outline-secondary" title="Permuter les couleurs" aria-label="Permuter les couleurs">⇄</button>
+            <button id="paletteRandom" type="button" class="btn btn-sm btn-outline-secondary" aria-label="Palette aléatoire" data-mm-tip="Choisir une palette aléatoire.">🎲</button>
+            <button id="paletteShuffle" type="button" class="btn btn-sm btn-outline-secondary" aria-label="Permuter les couleurs" data-mm-tip="Permuter les quatre couleurs de la palette.">⇄</button>
           </div>
         </div>
         <!---->
@@ -115,7 +115,7 @@
         <div class="row mb-2 align-items-center">
           <div class="col-auto">
             <div class="form-check form-switch">
-              <input id="nuances" class="form-check-input" type="checkbox">
+              <input id="nuances" class="form-check-input" type="checkbox" data-mm-tip="Introduire des variations de couleur entre les pièces.">
               <label class="form-check-label" for="nuances">Nuances</label>
             </div>
           </div>
@@ -129,11 +129,11 @@
           <div class="col-12">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
-                  <input id="fusion" class="form-check-input" style="disabled" type="checkbox">
+                  <input id="fusion" class="form-check-input" style="disabled" type="checkbox" data-mm-tip="Supprimer les contours entre pièces compatibles adjacentes.">
                   <label class="form-check-label" for="fusion">Fusion</label>
                 </div>
                 <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
-                  <input id="locking" class="form-check-input" type="checkbox">
+                  <input id="locking" class="form-check-input" type="checkbox" data-mm-tip="Protéger individuellement des pièces contre la régénération.">
                   <label class="form-check-label" for="locking">Verrou</label>
                 </div>
             </div>
@@ -142,19 +142,19 @@
         <div id="fusionControls" class="mb-2" style="display:none">
           <div class="d-flex flex-wrap align-items-center gap-3">
             <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
-              <input id="fusion1" class="form-check-input" type="checkbox" checked>
+              <input id="fusion1" class="form-check-input" type="checkbox" checked data-mm-tip="Fusionner les pièces 1×1 compatibles adjacentes.">
               <label class="form-check-label" for="fusion1">1×1</label>
             </div>
             <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
-              <input id="fusion2" class="form-check-input" type="checkbox" checked>
+              <input id="fusion2" class="form-check-input" type="checkbox" checked data-mm-tip="Fusionner les pièces 2×2 compatibles adjacentes.">
               <label class="form-check-label" for="fusion2">2×2</label>
             </div>
             <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
-              <input id="fusion3" class="form-check-input" type="checkbox" checked>
+              <input id="fusion3" class="form-check-input" type="checkbox" checked data-mm-tip="Fusionner les pièces 2×1 compatibles adjacentes.">
               <label class="form-check-label" for="fusion3">2×1</label>
             </div>
             <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
-              <input id="fusion4" class="form-check-input" type="checkbox" checked>
+              <input id="fusion4" class="form-check-input" type="checkbox" checked data-mm-tip="Fusionner les pièces 1×2 compatibles adjacentes.">
               <label class="form-check-label" for="fusion4">1×2</label>
             </div>
           </div>
@@ -164,7 +164,7 @@
           <div class="col-12">
             <div class="gap mb-2"></div>
             <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
-              <input id="weighting" class="form-check-input" type="checkbox">
+              <input id="weighting" class="form-check-input" type="checkbox" data-mm-tip="Ajuster la fréquence relative de chaque type de pièce.">
               <label class="form-check-label" for="weighting">Pondération</label>
             </div>
           </div>
@@ -197,12 +197,12 @@
             <div class="gap mb-2"></div>
             <div class="d-flex flex-wrap align-items-center gap-3">
               <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
-                <input id="square" class="form-check-input" type="checkbox" checked>
+                <input id="square" class="form-check-input" type="checkbox" checked data-mm-tip="Maintenir une mosaïque carrée.">
                 <label class="form-check-label" for="square">L = H</label>
               </div>
               <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
-                <input id="proportions" class="form-check-input" type="checkbox">
-                <label class="form-check-label" for="proportions">Forme</label>
+                <input id="proportions" class="form-check-input" type="checkbox" data-mm-tip="Conserver les proportions actuelles de la mosaïque.">
+                <label class="form-check-label" for="proportions">Proportions</label>
               </div>
             </div>
           </div>
@@ -236,7 +236,7 @@
           <div class="col-6 col-md-6 col-sm-6 mb-2">
             <div class="input-group">
               <div class="input-group-text">Angles</div>
-              <input id="angle" type="number" min="0" max="200" step="1" class="form-control" placeholder="" value="0">
+              <input id="angle" type="number" min="0" max="200" step="1" class="form-control" placeholder="" value="0" data-mm-tip="Régler l’arrondi des pièces.">
             </div>
           </div>
           <div class="col">
@@ -250,7 +250,7 @@
               <div class="input-group-text">
                   <label class="form-check-label">Bords</label>
                 </div>
-              <input id="borderSize" type="number" min="0" max="100" step="1" class="form-control" placeholder="Largeur des bords" value="2">
+              <input id="borderSize" type="number" min="0" max="100" step="1" class="form-control" placeholder="Largeur des bords" value="2" data-mm-tip="Régler l’épaisseur des contours des pièces.">
             </div>
           </div>
           <div class="col-4">
@@ -266,7 +266,7 @@
             <div class="input-group" style="position: relative;">
               <div class="input-group-text">
                 <div class="form-check form-switch">
-                  <input id="box" class="form-check-input" type="checkbox" value="">
+                  <input id="box" class="form-check-input" type="checkbox" value="" data-mm-tip="Modifier le rendu des joints entre les pièces.">
                   <label class="form-check-label" for="box">Joins</label>
                 </div>
               </div>
@@ -288,7 +288,7 @@
         <!---->
         <div class="gap mb-2"></div> <!-- gap -->
         <div class="form-check form-switch mb-2">
-          <input id="rulesEnabled" class="form-check-input" type="checkbox">
+          <input id="rulesEnabled" class="form-check-input" type="checkbox" data-mm-tip="Définir des contraintes de composition.">
           <label class="form-check-label" for="rulesEnabled">Règles</label>
         </div>
         <div id="ruleControls" class="mb-2" style="display:none">
@@ -369,7 +369,7 @@
           <div class="col-md-2 col-5">
             <div class="input-group" style="position: relative;">
               <div class="form-check form-switch">
-                <input id="rogner" class="form-check-input" type="checkbox" value="">
+                <input id="rogner" class="form-check-input" type="checkbox" value="" data-mm-tip="Rogner la mosaïque selon le cadre.">
                 <label class="form-check-label" for="rogner">Rognage</label>
               </div>
             </div>
@@ -380,7 +380,7 @@
           <div class="col-md-2 col-5">
             <div class="input-group" style="position: relative;">
               <div class="form-check form-switch">
-                <input id="anim" class="form-check-input" type="checkbox" value="">
+                <input id="anim" class="form-check-input" type="checkbox" value="" data-mm-tip="Animer automatiquement la composition.">
                 <label class="form-check-label" for="anim">Animation</label>
               </div>
             </div>
@@ -416,7 +416,7 @@
             <button id="btnZoom" type="button" class="btn btn-sm btn-light w-100">Zoom</button>
           </div>
           <div class= "col-6">
-            <button id="btnMosaMagic" type="button" class="btn btn-sm btn-light w-100">Magic</button>
+            <button id="btnMosaMagic" type="button" class="btn btn-sm btn-light w-100" data-mm-tip="Générer une nouvelle composition.">Magic</button>
           </div>
           <!--
           <div class= "col-2">
@@ -465,7 +465,7 @@
         <div class="row mb-2">
           <div class="col-6">
             <button id="saveBtn" type="button"
-                    class="btn btn-sm btn-success w-100">
+                    class="btn btn-sm btn-success w-100" data-mm-tip="Enregistrer la composition exacte dans le stockage local.">
               Sauver
             </button>
           </div>
@@ -477,8 +477,8 @@
           </div>
         </div>
         <div class="row mb-2">
-          <div class="col-6"><button id="btnImportMM" type="button" class="btn btn-sm btn-light w-100">Importer .mm</button></div>
-          <div class="col-6"><button id="btnExportMM" type="button" class="btn btn-sm btn-light w-100">Exporter .mm</button></div>
+          <div class="col-6"><button id="btnImportMM" type="button" class="btn btn-sm btn-light w-100" data-mm-tip="Charger une mosaïque depuis un fichier.">Importer .mm</button></div>
+          <div class="col-6"><button id="btnExportMM" type="button" class="btn btn-sm btn-light w-100" data-mm-tip="Télécharger ou partager la description de la mosaïque.">Exporter .mm</button></div>
           <input id="mmFile" type="file" hidden>
           <small id="mmStatus" class="col-12" role="status" aria-live="polite"></small>
         </div>
