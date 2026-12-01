@@ -475,27 +475,15 @@ function scheduleUpdate() {
 
 
 function saveForm(name) {
-  const data = {};
-
-  document.querySelectorAll('#mosaicForm input').forEach(input => {
-    if (input.type === 'file') return;
-    if (input.type === 'checkbox') {
-      data[input.id] = input.checked;
-    } else {
-      data[input.id] = input.value;
-    }
-  });
-
-  // Conserver les dimensions réelles dans les anciennes clés de sauvegarde.
-  data.width2 = data.width; data.height2 = data.height;
-  data.ruleText = normalizeRuleText($('#ruleText').val()||'');
-  data.proportionRatio = proportionRatio;
-  data.photoColors = $('#photoColors').val();
-  data.lockedPieces = lockedPieces;
-  data.paletteSelect = $("#paletteSelect").val();
   try {
-    localStorage.setItem('mosaic_' + name, JSON.stringify(name !== '_auto' && canvasModel?.portable ? makeMM(name.slice(0,255)) : data));
-  } catch(e) { if(name !== '_auto') alert('Sauvegarde impossible : espace local insuffisant ou indisponible.'); return; }
+    if (!canvasModel) throw new Error('Aucune mosaïque.');
+    // Enregistrer le modèle affiché, sans déclencher de génération.
+    localStorage.setItem('mosaic_' + name, JSON.stringify(makeMM(name.slice(0,255))));
+  } catch(e) {
+    if(name !== '_auto') alert('Sauvegarde impossible : ' + (e.name === 'QuotaExceededError' ? 'espace local insuffisant.' : e.message));
+    else console.warn('Sauvegarde automatique impossible', e);
+    return;
+  }
   if ( name != "_auto" ) alert(name + ' enregistrée');
 }
 
@@ -507,9 +495,11 @@ function loadForm(name) {
     return;
   }
   //refreshSaveSelect();
-  const data = JSON.parse(saved);
+  let data;
+  try { data = JSON.parse(saved); } catch(e) { alert("Sauvegarde illisible."); return; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) { alert("Sauvegarde invalide."); return; }
   if(data.format === "MosaMagic") {
-    try { applyMM(validateMM(data)); } catch(e) { alert("Sauvegarde .mm invalide : " + e.message); }
+    try { applyMM(validateMM(data), name !== "_auto"); } catch(e) { alert("Sauvegarde .mm invalide : " + e.message); }
     return;
   }
   clearInterval(timer);
@@ -522,6 +512,8 @@ function loadForm(name) {
   lockedPieces = Array.isArray(data.lockedPieces) ? data.lockedPieces : [];
   $("#locking").prop("checked", data.locking ?? false);
   $("#fusion").prop("checked", data.fusion ?? true);
+  for(let i=1;i<=4;i++) $('#fusion'+i).prop('checked',data['fusion'+i] ?? true);
+  refreshFusionControls();
   $("#nuances").prop("checked", data.nuances ?? false);
   $("#nuanceIntensity").val(data.nuanceIntensity ?? 25);
 
@@ -629,6 +621,9 @@ function toggleDeleteMenu() {
   select.disabled = getSaveList().length === 0;
 }
 
+function refreshFusionControls(){
+  $('#fusionControls').toggle($('#fusion').prop('checked'));
+}
 function resizeMosaic() { queueCanvas(); }
 window.addEventListener('orientationchange', resizeMosaic);
 window.addEventListener('resize', resizeMosaic);
@@ -636,6 +631,8 @@ window.addEventListener('resize', resizeMosaic);
 $(document).ready(function () {
   syncDimensionLimit();
   $(document).on('input change','#mosaicForm input, #mosaicForm select',queueCanvas);
+  $('#fusion').on('change',refreshFusionControls);
+  refreshFusionControls();
   $('#photoMode').on('change',function(){refreshPhotoControls();scheduleUpdate();});
   $('#photoFidelity').on('input change',function(){refreshPhotoControls();if(photoActive())scheduleUpdate();});
   $('#photoColors').on('change',function(){if(photoActive())updateNuances();});
@@ -826,7 +823,7 @@ $(document).ready(function () {
     scheduleUpdate();  // requestAnimationFrame
   });
 
-  $("#submit").trigger("click");
+  // La composition initiale est restaurée après initialisation des contrôles.
   // $("#square").trigger("click");
 
   //$("#mosaicContainer").on( "click", function() {
@@ -843,12 +840,23 @@ $(document).ready(function () {
 
   // charger les Menus
   refreshAllMenus();
-  $('#rulesEnabled').on('change',function(){refreshRules();scheduleUpdate();});
+  $('#rulesEnabled').on('change',function(){refreshRules();historyQueue();});
   $('#ruleText').on('input',function(){$('#rulePreset').val('custom');refreshRules();});
   $('#ruleText').on('change',historyQueue);
   $('#rulePreset').on('change',function(){if(this.value!=='custom')$('#ruleText').val(rulePresets[this.value]);refreshRules();historyQueue();});
   refreshRules();
   initHistory();
+  // Restaurer uniquement une sauvegarde automatique complète au démarrage.
+  // Les anciennes sauvegardes de paramètres restent accessibles via Charger.
+  try {
+    const saved = localStorage.getItem('mosaic__auto');
+    const data = saved ? JSON.parse(saved) : null;
+    if(data?.format === 'MosaMagic') applyMM(validateMM(data), false);
+    else scheduleUpdate();
+  } catch(e) {
+    console.warn('Restauration automatique impossible', e);
+    scheduleUpdate();
+  }
 
 });
 
@@ -937,7 +945,11 @@ function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
  const innerR=Math.max(0,radius-frame);roundedCell(ctx,frame,frame,width-2*frame,height-2*frame,[innerR,innerR,innerR,innerR]);ctx.fillStyle=checked('back')?$('#backColor').val():'#fff';ctx.fill();
  const palette=currentPaletteColors(),mode=$('#photoColors').val(),intensity=checked('nuances')?val('nuanceIntensity'):0;
  const visible=[false,...[1,2,3,4].map(i=>checked('tilec'+i))], fusion=checked('fusion'), photographic=photoActive()||m.importedPhoto && checked('photoMode');
- const colors=new Map(), keys=new Map();for(const p of pieces.values()){colors.set(p.id,canvasPieceColor(p,palette,mode,intensity));keys.set(p.id,fusion?(photographic?colors.get(p.id):p.type):p.id);}
+ const fusionTypes=[false,...[1,2,3,4].map(i=>fusion&&checked('fusion'+i))];
+ const colors=new Map(), keys=new Map();for(const p of pieces.values()){
+   colors.set(p.id,canvasPieceColor(p,palette,mode,intensity));
+   keys.set(p.id,fusionTypes[Number(p.type.slice(1))]?(photographic?colors.get(p.id):p.type):p.id);
+ }
  const bw=cell*.45*val('borderSize')/100, rad=Math.min(cell/2,val('angle')*unit), border=$('#borderColor').val();
  for(let y=0;y<H;y++)for(let x=0;x<L;x++){
  const id=pieceGrid[y][x],p=pieces.get(id);if(p.type==='c0'||(!visible[Number(p.type.slice(1))]&&!renderedLocks.has(id)))continue;
@@ -1080,7 +1092,7 @@ function historyRestore(state){
    lockedPieces=state.locks.map(p=>({...p}));
    renderedLocks=new Map(state.links.filter(([,i])=>i>=0).map(([id,i])=>[id,lockedPieces[i]]));
    canvasModel=state.model;canvasGeometry=null;
-   refreshPhotoControls();updateWeightControls();refreshRules();updateNuances();syncPaletteSelect();mountCanvas();
+   refreshPhotoControls();updateWeightControls();refreshRules();refreshFusionControls();updateNuances();syncPaletteSelect();mountCanvas();
  }finally{historyRestoring=false;historyButtons();}
 }
 function historyMove(delta){
@@ -1193,7 +1205,7 @@ function validateMM(data){
  const fields={};
  document.querySelectorAll('#mosaicForm input:not([type=file]), #mosaicForm select, #mosaicForm textarea').forEach(el=>{
    if(!el.id||el.id==='anim')return;
-   const v=data.fields[el.id];
+   const v=/^fusion[1-4]$/.test(el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?true:data.fields[el.id];
    if(el.type==='checkbox'){if(typeof v!=='boolean')fail();}
    else if(typeof v!=='string')fail();
    else if(el.type==='color'){if(!hex(v))fail();}
@@ -1217,21 +1229,27 @@ function validateMM(data){
  if(covered!==H*L)fail();
  return {name:data.name,fields,model:{H,L,pieceGrid,pieces,portable:true,importedPhoto:data.photographic},locks,links,ratio:data.ratio,image:null,palette:data.palette.slice(),preview:'',phase:Number.isInteger(data.phase)&&data.phase>=1&&data.phase<=5?data.phase:1,flag:data.flag!==false};
 }
-function applyMM(state){
+function applyMM(state, setName=true){
  historyEditing=null;
  if(historyAnimation){clearInterval(timer);timer=null;historyAnimation=false;$('#anim').prop('checked',false);}
  historyFlush();
  historyRestore(state);
- $('#saveName').val(state.name);
+ if(setName) $('#saveName').val(state.name);
  historyCommit();
 }
 function initMMFiles(){
  const file=document.getElementById('mmFile'),status=document.getElementById('mmStatus');
- $('#btnImportMM').on('click',()=>file.click());
+ let statusTimer=null;
+ const showStatus=(message='',temporary=false)=>{
+   clearTimeout(statusTimer);statusTimer=null;
+   status.textContent=message;
+   if(temporary)statusTimer=setTimeout(()=>{status.textContent='';statusTimer=null;},3000);
+ };
+ $('#btnImportMM').on('click',()=>{showStatus();file.click();});
  $('#btnExportMM').on('click',async()=>{
    const button=document.getElementById('btnExportMM');
    if(button.disabled)return;
-   button.disabled=true;status.textContent='';
+   button.disabled=true;showStatus();
    try{
      const name=($('#saveName').val().trim()||'MosaMagic').slice(0,255);
      const json=JSON.stringify(makeMM(name));
@@ -1246,25 +1264,25 @@ function initMMFiles(){
        let supported=false;
        try{supported=navigator.canShare(payload);}catch(e){}
        if(supported){
-         try{await navigator.share(payload);status.textContent='Partage .mm terminé.';return;}
+         try{await navigator.share(payload);showStatus('Partage .mm terminé.',true);return;}
          catch(e){if(e.name==='AbortError')return;}
        }
      }
      const url=URL.createObjectURL(blob),link=document.createElement('a');
      link.href=url;link.download=filename;
      document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-     status.textContent='Fichier .mm préparé.';
-   }catch(e){status.textContent='Export impossible : '+e.message;}
+     showStatus('Fichier .mm préparé.',true);
+   }catch(e){showStatus('Export impossible : '+e.message);}
    finally{button.disabled=false;}
  });
  file.addEventListener('change',async()=>{
    const selected=file.files[0];file.value='';if(!selected)return;
-   $('#btnImportMM').prop('disabled',true);
+   $('#btnImportMM').prop('disabled',true);showStatus();
    try{
      if(selected.size>MM_MAX_BYTES)throw new Error('Fichier trop volumineux (64 Mio maximum).');
      const state=validateMM(JSON.parse(await selected.text()));
-     applyMM(state);status.textContent='Mosaïque importée. Tu peux la sauvegarder localement.';
-   }catch(e){status.textContent='Import impossible : '+e.message;}
+     applyMM(state);showStatus('Mosaïque importée. Tu peux la sauvegarder localement.',true);
+   }catch(e){showStatus('Import impossible : '+e.message);}
    finally{$('#btnImportMM').prop('disabled',false);}
  });
 }

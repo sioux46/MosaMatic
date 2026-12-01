@@ -127,8 +127,7 @@
         <!-- Fusion et Verrou -->
         <div class="row mb-2">
           <div class="col-12">
-            <div class="d-flex justify-content-end">
-              <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
                   <input id="fusion" class="form-check-input" style="disabled" type="checkbox">
                   <label class="form-check-label" for="fusion">Fusion</label>
@@ -137,7 +136,26 @@
                   <input id="locking" class="form-check-input" type="checkbox">
                   <label class="form-check-label" for="locking">Verrou</label>
                 </div>
-              </div>
+            </div>
+          </div>
+        </div>
+        <div id="fusionControls" class="mb-2" style="display:none">
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
+              <input id="fusion1" class="form-check-input" type="checkbox" checked>
+              <label class="form-check-label" for="fusion1">1×1</label>
+            </div>
+            <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
+              <input id="fusion2" class="form-check-input" type="checkbox" checked>
+              <label class="form-check-label" for="fusion2">2×2</label>
+            </div>
+            <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
+              <input id="fusion3" class="form-check-input" type="checkbox" checked>
+              <label class="form-check-label" for="fusion3">2×1</label>
+            </div>
+            <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
+              <input id="fusion4" class="form-check-input" type="checkbox" checked>
+              <label class="form-check-label" for="fusion4">1×2</label>
             </div>
           </div>
         </div>
