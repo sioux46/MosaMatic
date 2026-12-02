@@ -319,6 +319,18 @@
           </details>
         </div>
         <div class="gap mb-2"></div>
+        <div class="form-check form-switch mb-2">
+          <input id="symmetry" class="form-check-input" type="checkbox" data-mm-tip="Imposer une symétrie lors de la prochaine génération.">
+          <label class="form-check-label" for="symmetry">Symétrie</label>
+        </div>
+        <div id="symmetryControls" class="mb-2" style="display:none">
+          <select id="symmetryMode" class="form-select form-select-sm mb-2" aria-label="Type de symétrie">
+            <option value="vertical">Miroir gauche/droite</option><option value="horizontal">Miroir haut/bas</option><option value="double">Double miroir</option><option value="central">Symétrie centrale</option><option value="radial">Symétrie radiale (carré)</option>
+          </select>
+          <div class="form-check"><input id="symmetryColors" class="form-check-input" type="checkbox" checked><label class="form-check-label" for="symmetryColors">Symétrie des couleurs et nuances</label></div>
+          <small id="symmetryStatus" role="status" aria-live="polite"></small>
+        </div>
+        <div class="gap mb-2"></div>
         <!--                   Cadre  -->
         <div class="row mb-2">
           <div class="col-5">

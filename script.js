@@ -348,6 +348,64 @@ function mutateGrid(H,L,pieces,photographic,weighting,percent){
  }
  status.text('Mutation impossible : composition conservée.');
 }
+function refreshSymmetry(){ $('#symmetryControls').toggle($('#symmetry').prop('checked')); $('#symmetryStatus').text(''); }
+function symmetryKey(p){return [p.x,p.y,p.w,p.h].join(',');}
+function symmetryOrbit(p,H,L,mode){
+ const a={...p}, v=q=>({...q,x:L-q.x-q.w}), h=q=>({...q,y:H-q.y-q.h});
+ const r=q=>({...q,x:L-q.y-q.h,y:q.x,w:q.h,h:q.w,type:q.type==='c3'?'c4':q.type==='c4'?'c3':q.type});
+ const list=mode==='vertical'?[a,v(a)]:mode==='horizontal'?[a,h(a)]:mode==='double'?[a,v(a),h(a),h(v(a))]:mode==='central'?[a,h(v(a))]:[a,r(a),r(r(a)),r(r(r(a)))];
+ return [...new Map(list.map(q=>[symmetryKey(q),q])).values()];
+}
+function generateSymmetricGrid(H,L,pieces,photographic,weighting,allowMutation){
+ const mode=$('#symmetryMode').val(), colors=$('#symmetryColors').prop('checked'), status=$('#symmetryStatus');
+ const fail=t=>status.text(t+' Composition conservée.');
+ if(mode==='radial'&&H!==L)return fail('La symétrie radiale exige une mosaïque carrée.');
+ const m=canvasModel, partial=allowMutation&&m?.H===H&&m?.L===L&&mutationPercent()<100;
+ if(partial&&mutationPercent()===0)return;
+ if(m?.importedPhoto&&!photographic&&$('#photoMode').prop('checked'))return fail('Recharge la photographie source.');
+ const parsed=$('#rulesEnabled').prop('checked')?parseRules($('#ruleText').val()||''):{rules:[],errors:[]};
+ if(parsed.errors.length)return fail(parsed.errors.join(' ; '));
+ const orbit=p=>symmetryOrbit(p,H,L,mode), active=pieces.filter((p,i)=>$('#tilec'+(i+1)).prop('checked')&&(!weighting||p.weight>0));
+ const byKey=new Map(m?.H===H&&m?.L===L?[...m.pieces.values()].map(p=>[symmetryKey(p),p]):[]);
+ const locked=new Map(lockedPieces.map(p=>[symmetryKey(p),p]));
+ // Les verrouillages préexistants doivent déjà former des orbites compatibles.
+ for(const p of lockedPieces)for(const q of orbit(p)){
+  const l=locked.get(symmetryKey(q));if(!l||l.type!==q.type||colors&&(l.color!==p.color||l.shade!==p.shade))return fail('Verrouillages incompatibles avec la symétrie.');
+ }
+ let keep=[];
+ if(partial){
+  for(const p of byKey.values())for(const q of orbit(p)){const old=byKey.get(symmetryKey(q));if(!old||old.type!==q.type||colors&&(old.shade!==p.shade||old.photo!==p.photo||(old.symColor||old.type)!==(p.symColor||p.type)))return fail('Utilise une mutation de 100 % pour établir la symétrie.');}
+  const free=[...byKey.values()].filter(p=>!locked.has(symmetryKey(p))), count=Math.round(free.length*mutationPercent()/100);
+  if(!count)return;
+  const seed=free[Math.floor(Math.random()*free.length)], dist=p=>Math.abs(p.x+p.w/2-seed.x-seed.w/2)+Math.abs(p.y+p.h/2-seed.y-seed.h/2);
+  const remove=new Set();for(const p of free.sort((a,b)=>dist(a)-dist(b))){if(remove.size>=count)break;for(const q of orbit(p))remove.add(symmetryKey(q));}
+  keep=[...byKey.values()].filter(p=>!remove.has(symmetryKey(p)));
+ }else keep=lockedPieces.map(p=>({...p,photo:byKey.get(symmetryKey(p))?.photo,symColor:byKey.get(symmetryKey(p))?.symColor}));
+ const attempts=Math.max(2,Math.min(24,Math.floor(400000/(H*L)))), fidelity=Number($('#photoFidelity').val())/100;
+ for(let attempt=0;attempt<attempts;attempt++){
+  const grid=Array.from({length:H},()=>Array(L).fill(null)),ids=Array.from({length:H},()=>Array(L).fill(null)),next=new Map(),links=new Map();let id=0,failed=false;
+  function put(p){const q={...p,id:++id};next.set(id,q);placePiece(grid,q.y,q.x,q.h,q.w,q.type);placePiece(ids,q.y,q.x,q.h,q.w,id);const l=locked.get(symmetryKey(q));if(l)links.set(id,l);}
+  for(const p of keep){if(p.x<0||p.y<0||!canPlace(grid,p.y,p.x,p.h,p.w,H,L)){failed=true;break;}put(p);}
+  if(failed)return fail('Pièces conservées incompatibles.');
+  for(let y=0;y<H&&!failed;y++)for(let x=0;x<L;x++){
+   if(grid[y][x]!==null)continue;
+   const options=[];
+   for(const p of active){const group=orbit({x,y,w:p.w,h:p.h,type:p.class});const cells=new Set();let score=1;
+    for(const q of group){const a=active.find(a=>a.class===q.type);if(!a||q.x<0||q.y<0||!canPlace(grid,q.y,q.x,q.h,q.w,H,L)){score=0;break;}
+     for(let yy=q.y;yy<q.y+q.h;yy++)for(let xx=q.x;xx<q.x+q.w;xx++){const k=yy*L+xx;if(cells.has(k))score=0;cells.add(k);}
+     score*=Math.pow(ruleScore(parsed.rules,a,grid,q.x,q.y,H,L)*(weighting?a.weight:25)*(photographic?Math.exp(-fidelity*photoRegion(q.x,q.y,q.w,q.h,L).error/350):1),1/group.length);
+    }if(score>0)options.push({group,score});
+   }
+   const total=options.reduce((s,o)=>s+o.score,0);if(!total){failed=true;break;}
+   let draw=Math.random()*total,k=0;while(k<options.length-1&&draw>=options[k].score)draw-=options[k++].score;
+   const group=options[k].group,shade=Math.random()*2-1,photo=photographic?photoHex(photoRegion(x,y,group[0].w,group[0].h,L).mean):undefined;
+   for(const q of group)put({...q,shade:colors?shade:Math.random()*2-1,photo:colors?photo:photographic?photoHex(photoRegion(q.x,q.y,q.w,q.h,L).mean):undefined,symColor:colors?group[0].type:undefined});
+  }
+  if(failed||ruleCheck(parsed.rules,grid,next.values(),H,L).size)continue;
+  renderedLocks=links;canvasModel={H,L,pieceGrid:ids,pieces:next};mountCanvas();historyQueue();status.text('Composition symétrique.');return;
+ }
+ fail('Aucune solution symétrique trouvée.');
+}
 function generateMosaicGrid(allowMutation=false) {
 
     let H = parseInt($('#height').val());
@@ -374,6 +432,7 @@ function generateMosaicGrid(allowMutation=false) {
     }
 
     $('#mutationStatus').text('');
+    if($('#symmetry').prop('checked'))return generateSymmetricGrid(H,L,pieces,photographic,weighting,allowMutation);
     if(allowMutation && canvasModel?.H===H && canvasModel?.L===L && mutationPercent()<100){
       if(mutationPercent()===0)return;
       if(canvasModel.importedPhoto && !photographic && $('#photoMode').prop('checked')){ $('#mutationStatus').text('Recharge la photographie source pour effectuer une mutation.');return; }
@@ -481,7 +540,7 @@ function animagic() {
     if ( !animFlage ) animPhase++;
     animFlage = !animFlage;
     let tileTipe = "#tilec" + phase;
-    if (mutationPercent()===100 && !lockedPieces.length && !photoActive() && !$('#rulesEnabled').prop('checked')) $(tileTipe).trigger("click"); // préserver les pièces verrouillées
+    if (!$('#symmetry').prop('checked') && mutationPercent()===100 && !lockedPieces.length && !photoActive() && !$('#rulesEnabled').prop('checked')) $(tileTipe).trigger("click"); // préserver les pièces verrouillées
   }, time);
 }
 
@@ -556,6 +615,7 @@ function loadForm(name) {
   }
   clearInterval(timer);
   $("#mutation").val(100);refreshMutation();
+  $("#symmetry").prop("checked",false);$("#symmetryMode").val("vertical");$("#symmetryColors").prop("checked",true);refreshSymmetry();
   $("#proportions,#square").prop("checked",false);
   syncDimensionLimit();
   ++photoRequest; photoImage=null; photoPalette=[];
@@ -710,6 +770,7 @@ window.addEventListener('resize', resizeMosaic);
 
 $(document).ready(function () {
   syncDimensionLimit();
+  $('#symmetry,#symmetryMode,#symmetryColors').on('change',function(){refreshSymmetry();historyQueue();});refreshSymmetry();
   $('#mutation').on('input change',refreshMutation);refreshMutation();
   $(document).on('input change','#mosaicForm input, #mosaicForm select',queueCanvas);
   $('#fusion').on('change',refreshFusionControls);
@@ -993,7 +1054,7 @@ function mountCanvas(){
 }
 function canvasPieceColor(p,palette,mode,intensity){
  const lock=renderedLocks.get(p.id);if(lock)return lock.color;
- let base=palette[Number(p.type.slice(1))-1]||'#ffffff';
+ let base=palette[Number((p.symColor||p.type).slice(1))-1]||'#ffffff';
  if((photoActive()||canvasModel?.importedPhoto && $('#photoMode').prop('checked'))&&p.photo){const pal=mode==='extracted'?photoPalette:palette;base=mode==='free'||!pal.length?p.photo:photoHex(photoNearest(photoRGB(p.photo),pal.map(photoRGB)));}
  return nuanceColor(base,p.shade,intensity);
 }
@@ -1185,7 +1246,7 @@ function historyRestore(state){
    lockedPieces=state.locks.map(p=>({...p}));
    renderedLocks=new Map(state.links.filter(([,i])=>i>=0).map(([id,i])=>[id,lockedPieces[i]]));
    canvasModel=state.model;canvasGeometry=null;
-   refreshPhotoControls();updateWeightControls();refreshRules();refreshFusionControls();updateNuances();syncPaletteSelect();refreshMutation();$('#mutationStatus').text('');mountCanvas();
+   refreshPhotoControls();updateWeightControls();refreshRules();refreshFusionControls();updateNuances();syncPaletteSelect();refreshMutation();refreshSymmetry();$('#mutationStatus').text('');mountCanvas();
  }finally{historyRestoring=false;historyButtons();}
 }
 function historyMove(delta){
@@ -1298,7 +1359,8 @@ function validateMM(data){
  const fields={};
  document.querySelectorAll('#mosaicForm input:not([type=file]), #mosaicForm select, #mosaicForm textarea').forEach(el=>{
    if(!el.id||el.id==='anim')return;
-   const v=el.id==='mutation'&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?'100':/^fusion[1-4]$/.test(el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?true:data.fields[el.id];
+   const defaults={symmetry:false,symmetryMode:'vertical',symmetryColors:true};
+   const v=Object.prototype.hasOwnProperty.call(defaults,el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?defaults[el.id]:el.id==='mutation'&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?'100':/^fusion[1-4]$/.test(el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?true:data.fields[el.id];
    if(el.type==='checkbox'){if(typeof v!=='boolean')fail();}
    else if(typeof v!=='string')fail();
    else if(el.type==='color'){if(!hex(v))fail();}
@@ -1314,7 +1376,8 @@ function validateMM(data){
  let covered=0;
  for(const p of data.pieces){
    if(!p||!Object.prototype.hasOwnProperty.call(shapes,p.type)||![p.id,p.x,p.y,p.w,p.h].every(Number.isSafeInteger)||p.id<1||pieces.has(p.id)||p.x<0||p.y<0||p.x+p.w>L||p.y+p.h>H||p.w!==shapes[p.type][0]||p.h!==shapes[p.type][1]||!Number.isFinite(p.shade)||Math.abs(p.shade)>1||p.photo!==undefined&&!hex(p.photo)||p.lock!==undefined&&(!color(p.lock)||p.type==='c0'))fail();
-   const q={id:p.id,x:p.x,y:p.y,w:p.w,h:p.h,type:p.type,shade:p.shade,photo:p.photo};
+   if(p.symColor!==undefined&&!/^c[1-4]$/.test(p.symColor))fail();
+   const q={id:p.id,x:p.x,y:p.y,w:p.w,h:p.h,type:p.type,shade:p.shade,photo:p.photo,symColor:p.symColor};
    for(let y=p.y;y<p.y+p.h;y++)for(let x=p.x;x<p.x+p.w;x++){if(pieceGrid[y][x]!==null)fail();pieceGrid[y][x]=p.id;covered++;}
    pieces.set(p.id,q);
    if(p.lock!==undefined){links.push([p.id,locks.length]);locks.push({x:p.x,y:p.y,w:p.w,h:p.h,type:p.type,shade:p.shade,color:p.lock});}
