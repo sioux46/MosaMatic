@@ -109,6 +109,7 @@ function syncPaletteSelect() {
 }
 
 function applyPaletteColors(colors) {
+    // Couleurs uniquement : conserver le modèle et les nuances de chaque pièce.
     colors.forEach((color, i) => $('#color' + (i + 1)).val(color));
     updateNuances();
     syncPaletteSelect();
@@ -650,12 +651,14 @@ $(document).ready(function () {
       applyPaletteColors(mosaicPalettes[Number(this.value)]);
     }
   });
-  $('#paletteRandom').on('click', function () {
+  $('#paletteRandom').on('click', function (event) {
+    event.preventDefault();
     const current = $('#paletteSelect').val();
     const choices = mosaicPalettes.filter((p, i) => String(i) !== current);
     applyPaletteColors(choices[Math.floor(Math.random() * choices.length)]);
   });
-  $('#paletteShuffle').on('click', function () {
+  $('#paletteShuffle').on('click', function (event) {
+    event.preventDefault();
     const colors = currentPaletteColors();
     const original = colors.join(',');
     for (let i = colors.length - 1; i > 0; i--) {
@@ -790,7 +793,9 @@ $(document).ready(function () {
     } else {
       setDimensions(axis==='width'?n:Number($('#width').val()),axis==='height'?n:Number($('#height').val()));
     }
-    scheduleUpdate();
+    // Ne pas régénérer lors de la validation d'une dimension déjà affichée.
+    if (!canvasModel || canvasModel.L !== Number($('#width').val()) ||
+        canvasModel.H !== Number($('#height').val())) scheduleUpdate();
   });
   $(document).on('change','#width,#height',function(){
     if (!this.value || Number(this.value)<2 || !Number.isInteger(Number(this.value))) {
