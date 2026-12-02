@@ -1134,7 +1134,29 @@ function toggleCanvasLock(event){
  const locate=(edges,v)=>{let lo=0,hi=edges.length;while(lo<hi){const mid=(lo+hi)>>1;if(edges[mid]<=v)lo=mid+1;else hi=mid;}return lo-1;};
  const x=locate(g.edgesX,(event.clientX-r.left)*g.width/r.width),y=locate(g.edgesY,(event.clientY-r.top)*g.height/r.height);
  if(x<0||y<0||x>=m.L||y>=m.H)return;const id=m.pieceGrid[y][x],p=m.pieces.get(id);if(p.type==='c0')return;
- if(renderedLocks.has(id)){const lock=renderedLocks.get(id);lockedPieces=lockedPieces.filter(q=>q!==lock);renderedLocks.delete(id);}else{if(!$('#tile'+p.type).prop('checked'))return;const lock={x:p.x,y:p.y,w:p.w,h:p.h,type:p.type,shade:p.shade,color:canvasPieceColor(p,currentPaletteColors(),$('#photoColors').val(),$('#nuances').prop('checked')?Number($('#nuanceIntensity').val()):0)};lockedPieces.push(lock);renderedLocks.set(id,lock);}
+ const palette=currentPaletteColors(), mode=$('#photoColors').val(), intensity=$('#nuances').prop('checked')?Number($('#nuanceIntensity').val()):0;
+ const color=q=>canvasPieceColor(q,palette,mode,intensity);
+ let group=[p];
+ if($('#symmetry').prop('checked')){
+   const symMode=$('#symmetryMode').val(), colors=$('#symmetryColors').prop('checked');
+   const find=q=>{const a=m.pieces.get(m.pieceGrid[q.y]?.[q.x]);return a&&symmetryKey(a)===symmetryKey(q)&&a.type===q.type?a:null;};
+   const compatible=!(symMode==='radial'&&m.H!==m.L)&&[...m.pieces.values()].every(a=>symmetryOrbit(a,m.H,m.L,symMode).every(q=>{
+     const b=find(q);return b&&(!colors||(a.shade===b.shade&&color(a)===color(b)));
+   }));
+   if(compatible)group=symmetryOrbit(p,m.H,m.L,symMode).map(find);
+ }
+ if(renderedLocks.has(id)){
+   const removed=new Set(group.map(q=>renderedLocks.get(q.id)).filter(Boolean));
+   lockedPieces=lockedPieces.filter(q=>!removed.has(q));
+   for(const q of group)renderedLocks.delete(q.id);
+ }else{
+   if(group.some(q=>!$('#tile'+q.type).prop('checked')))return;
+   for(const q of group){
+     if(renderedLocks.has(q.id))continue;
+     const lock={x:q.x,y:q.y,w:q.w,h:q.h,type:q.type,shade:q.shade,color:color(q)};
+     lockedPieces.push(lock);renderedLocks.set(q.id,lock);
+   }
+ }
  refreshCanvasLocks();queueCanvas();
 }
 
