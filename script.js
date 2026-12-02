@@ -661,7 +661,7 @@ $(document).ready(function () {
   $(document).on('input change','#mosaicForm input, #mosaicForm select',queueCanvas);
   $('#fusion').on('change',refreshFusionControls);
   refreshFusionControls();
-  $('#photoMode').on('change',function(){refreshPhotoControls();scheduleUpdate();});
+  $('#photoMode').on('change',function(){refreshPhotoControls();historyQueue();});
   $('#photoFidelity').on('input change',function(){refreshPhotoControls();if(photoActive())scheduleUpdate();});
   $('#photoColors').on('change',function(){if(photoActive())updateNuances();});
   $('#photoFit').on('click',fitPhoto);
@@ -669,7 +669,12 @@ $(document).ready(function () {
     const file=this.files[0]; if(!file)return;
     const request=++photoRequest, url=URL.createObjectURL(file), img=new Image();
     img.onload=()=>{URL.revokeObjectURL(url);if(request!==photoRequest)return;photoImage=img;photoPalette=extractPhotoPalette();
-      const preview=document.createElement('canvas'); const scale=Math.min(1,160/Math.max(img.naturalWidth,img.naturalHeight));preview.width=Math.max(1,Math.round(img.naturalWidth*scale));preview.height=Math.max(1,Math.round(img.naturalHeight*scale));preview.getContext('2d').drawImage(img,0,0,preview.width,preview.height);$('#photoPreview').attr('src',preview.toDataURL()).show();refreshPhotoControls();if(photoActive())fitPhoto();historyQueue();};
+      const preview=document.createElement('canvas'); const scale=Math.min(1,160/Math.max(img.naturalWidth,img.naturalHeight));preview.width=Math.max(1,Math.round(img.naturalWidth*scale));preview.height=Math.max(1,Math.round(img.naturalHeight*scale));preview.getContext('2d').drawImage(img,0,0,preview.width,preview.height);$('#photoPreview').attr('src',preview.toDataURL()).show();refreshPhotoControls();
+      $('#proportions').prop('checked',true);
+      $('#square').prop('checked',false);
+      if(photoActive())fitPhoto();
+      else proportionRatio=Number($('#width').val())/Number($('#height').val());
+      historyQueue();};
     img.onerror=()=>{URL.revokeObjectURL(url);if(request===photoRequest)$('#photoStatus').text('Image illisible.');}; img.src=url;
   });
   refreshPhotoControls();
