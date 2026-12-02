@@ -500,7 +500,7 @@ function loadForm(name) {
   try { data = JSON.parse(saved); } catch(e) { alert("Sauvegarde illisible."); return; }
   if (!data || typeof data !== "object" || Array.isArray(data)) { alert("Sauvegarde invalide."); return; }
   if(data.format === "MosaMagic") {
-    try { applyMM(validateMM(data), name !== "_auto"); } catch(e) { alert("Sauvegarde .mm invalide : " + e.message); }
+    try { applyMM(validateMM(data), false); if(name !== "_auto") $("#saveName").val(name); } catch(e) { alert("Sauvegarde .mm invalide : " + e.message); }
     return;
   }
   clearInterval(timer);
@@ -557,7 +557,7 @@ function loadForm(name) {
   if ( $("#anim")[0].checked ) animagic($("#anim2").val());
   $("#submit").trigger("click");
   historyAnimation=false; historyEditing=null; historyFlush(); historyAnimation=$("#anim").prop("checked"); historyButtons();
-  //alert(name + '" chargée');
+  if(name !== "_auto") $("#saveName").val(name);
 }
 
 //////
@@ -708,6 +708,7 @@ $(document).ready(function () {
 
   $('#locking').on('change', refreshLockMarkers);
   $('#unlockAll').on('click', unlockAllPieces);
+  $('#lockAll').on('click', lockAllPieces);
   $("#mosaicContainer").on("click", (event) => {
     if ($('#locking').prop('checked')) { togglePieceLock(event); return; }
     if ( $("#anim")[0].checked ) $("#anim").trigger("click");
@@ -926,7 +927,7 @@ function syncDimensionLimit(){
  return w!==Number($('#width').val())||h!==Number($('#height').val());
 }
 function queueCanvas(){if(canvasRAF)return;canvasRAF=requestAnimationFrame(()=>{canvasRAF=0;const c=document.getElementById('mosaicCanvas');if(c)drawCanvas(c,true,false);});}
-function refreshCanvasLocks(){ $('#lockCount').text(lockedPieces.length+' pièce(s) verrouillée(s)'); $('#lockControls').toggle($('#locking').prop('checked')||lockedPieces.length>0); }
+function refreshCanvasLocks(){ $('#lockCount').text(lockedPieces.length+' verrouillée(s)'); $('#lockControls').toggle($('#locking').prop('checked')||lockedPieces.length>0); }
 function mountCanvas(){
  const m=canvasModel; document.documentElement.style.setProperty('--rows',m.H);document.documentElement.style.setProperty('--cols',m.L);
  if (!document.getElementById('mosaicCanvas')) $('#mosaicContainer').html('<canvas id="mosaicCanvas" style="display:block;width:100%;height:auto;touch-action:manipulation" aria-label="Mosaïque"></canvas>');
@@ -994,6 +995,19 @@ function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
  if(checked('box')){ctx.strokeStyle=$('#boxColor').val();ctx.lineWidth=cell*gridLine/150;ctx.beginPath();for(let x=0;x<=L;x++){ctx.moveTo(edgesX[x],edgesY[0]);ctx.lineTo(edgesX[x],edgesY[H]);}for(let y=0;y<=H;y++){ctx.moveTo(edgesX[0],edgesY[y]);ctx.lineTo(edgesX[L],edgesY[y]);}ctx.stroke();}
  if(markers){ctx.strokeStyle='#f5c542';ctx.lineWidth=2;for(const p of renderedLocks.values()){ctx.strokeRect(edgesX[p.x],edgesY[p.y],edgesX[p.x+p.w]-edgesX[p.x],edgesY[p.y+p.h]-edgesY[p.y]);if(cell>=12){ctx.font='12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🔒',offset+(p.x+p.w/2)*cell,offset+(p.y+p.h/2)*cell);}}}
  ctx.restore();if(!exporting)canvasGeometry={width,height,offset,cell,edgesX,edgesY};
+}
+// Verrouiller toutes les pièces visibles, sans modifier la composition.
+function lockAllPieces(){
+ if(!canvasModel)return;
+ const palette=currentPaletteColors(), mode=$('#photoColors').val();
+ const intensity=$('#nuances').prop('checked')?Number($('#nuanceIntensity').val()):0;
+ const visible=new Set(['c1','c2','c3','c4'].filter(type=>$('#tile'+type).prop('checked')));
+ for(const p of canvasModel.pieces.values()){
+   if(!visible.has(p.type)||renderedLocks.has(p.id))continue;
+   const lock={x:p.x,y:p.y,w:p.w,h:p.h,type:p.type,shade:p.shade,color:canvasPieceColor(p,palette,mode,intensity)};
+   lockedPieces.push(lock);renderedLocks.set(p.id,lock);
+ }
+ refreshLockMarkers();
 }
 function toggleCanvasLock(event){
  const c=document.getElementById('mosaicCanvas'),g=canvasGeometry,m=canvasModel;if(!c||!g||!m)return;
@@ -1148,7 +1162,7 @@ function initHistory(){
    historyQueue();
  });
  $(document).on('focusout','#mosaicForm input',function(){if(historyEditing===this){historyEditing=null;historyQueue();}});
- $(document).on('click','#paletteRandom,#paletteShuffle,#photoFit,#unlockAll,#mosaicContainer',historyQueue);
+ $(document).on('click','#paletteRandom,#paletteShuffle,#photoFit,#lockAll,#unlockAll,#mosaicContainer',historyQueue);
  $('#btnUndo').on('click',()=>historyMove(-1));$('#btnRedo').on('click',()=>historyMove(1));
  document.addEventListener('keydown',e=>{
    if(!(e.ctrlKey||e.metaKey)||e.altKey||e.target.closest('input,textarea,select,[contenteditable=true]'))return;

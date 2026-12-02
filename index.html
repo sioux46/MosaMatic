@@ -411,9 +411,12 @@
         </div>
       </div>
         <div class="row mb-2" id="lockControls" style="display:none">
-          <div class="col-12 d-flex align-items-center justify-content-between">
+          <div class="col-12 d-flex flex-wrap gap-2 align-items-center justify-content-between">
             <small id="lockCount" aria-live="polite"></small>
+            <div class="d-flex flex-wrap gap-1">
+            <button id="lockAll" type="button" class="btn btn-sm btn-light">Tout verrouiller</button>
             <button id="unlockAll" type="button" class="btn btn-sm btn-light">Tout déverrouiller</button>
+            </div>
           </div>
         </div>
       <div id="magicBlock" class= "mb-4">
@@ -438,11 +441,14 @@
           <input id="saveName" type="text" class="form-control form-control-sm" placeholder="Nom sauvegarde">
         </div></div>
         <div class="row mb-2">
-          <div class="col-6">
+          <div class="col-4">
             <button type="button" class="btn btn-sm btn-success w-100 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="saveMenu">Sauver</button>
           </div>
-          <div class="col-6">
+          <div class="col-4">
             <button type="button" class="btn btn-sm btn-light w-100 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="loadMenu">Charger</button>
+          </div>
+          <div class="col-4">
+            <button type="button" class="btn btn-sm btn-outline-danger w-100 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="deleteSelect">Supprimer</button>
           </div>
           <div class="col-12" id="saveMenu" hidden>
             <div class="mm-command-list">
@@ -456,13 +462,10 @@
               <div id="loadSelect"></div>
             </div>
           </div>
+          <div id="deleteSelect" class="col-12 mm-command-list" hidden></div>
           <input id="mmFile" type="file" hidden>
           <small id="mmStatus" class="col-12" role="status" aria-live="polite"></small>
         </div>
-        <div class="row mb-2"><div class="col-12">
-          <button type="button" class="btn btn-sm btn-outline-danger w-100 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="deleteSelect">Supprimer une sauvegarde</button>
-          <div id="deleteSelect" class="mm-command-list" hidden></div>
-        </div></div>
         <div class="gap mb-2"></div>
         <div class="row mb-2" id="exportControls">
           <div class="col-12">
