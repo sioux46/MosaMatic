@@ -385,6 +385,12 @@
             <input id="anim2" type="range" class="form-range" min="100" max="5000" step="1" value="2500" style="transform: scaleX(-1);">
           </div>
         </div>
+        <div class="row mb-2 align-items-center">
+          <label class="col-auto" for="mutation">Mutation</label>
+          <div class="col"><input id="mutation" type="range" class="form-range" min="0" max="100" step="1" value="100" data-mm-tip="Part des pièces libres à renouveler lors de Magic ou de l’animation."></div>
+          <div class="col-auto"><output id="mutationValue" for="mutation">100 %</output></div>
+          <small id="mutationStatus" class="col-12" role="status" aria-live="polite"></small>
+        </div>
         <!--     place  de  la   sauvegarde                -->
 
         <div class="row mb-2 mt-0">
