@@ -572,16 +572,27 @@ function getSaveList() {
     .map(k => k.replace('mosaic_', ''))
     .sort();
 }
-function refreshSaveSelect() {
-  const select = document.getElementById('loadSelect');
-  select.innerHTML = '<option value="">Charger…</option>';
-
-  getSaveList().forEach(name => {
-    const option = document.createElement('option');
-    option.value = name;
-    option.textContent = name;
-    select.appendChild(option);
+function fillSaveMenu(id, action) {
+  const list = document.getElementById(id);
+  list.replaceChildren();
+  const names = getSaveList();
+  names.forEach(name => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'dropdown-item' + (id === 'deleteSelect' ? ' text-danger' : '');
+    button.textContent = name;
+    button.addEventListener('click', () => action(name));
+    list.appendChild(button);
   });
+  if (!names.length) {
+    const empty = document.createElement('small');
+    empty.className = 'd-block px-3 py-1 text-muted';
+    empty.textContent = 'Aucune sauvegarde locale';
+    list.appendChild(empty);
+  }
+}
+function refreshSaveSelect() {
+  fillSaveMenu('loadSelect', loadForm);
 }
 //  delete
 function deleteSave(name) {
@@ -599,27 +610,43 @@ function deleteSave(name) {
 }
 
 function refreshDeleteSelect() {
-  const select = document.getElementById('deleteSelect');
-  select.innerHTML = '<option value="">Supprimer…</option>';
-
-  getSaveList().forEach(name => {
-    const option = document.createElement('option');
-    option.value = name;
-    option.textContent = name;
-    select.appendChild(option);
-  });
+  fillSaveMenu('deleteSelect', deleteSave);
 }
-
-// synchro
 function refreshAllMenus() {
   refreshSaveSelect();
   refreshDeleteSelect();
-  //toggleDeleteMenu();
 }
 
-function toggleDeleteMenu() {
-  const select = document.getElementById('deleteSelect');
-  select.disabled = getSaveList().length === 0;
+// Menus intégrés au flux : pas de dépendance Bootstrap JS ni de rognage en paysage.
+function initCommandMenus() {
+  const toggles = Array.from(document.querySelectorAll('.mm-menu-toggle'));
+  function closeMenus() {
+    toggles.forEach(button => {
+      document.getElementById(button.getAttribute('aria-controls')).hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+    });
+  }
+  toggles.forEach(button => button.addEventListener('click', () => {
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
+    const open = panel.hidden;
+    closeMenus();
+    panel.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+  }));
+  document.addEventListener('click', event => {
+    if (event.target.closest('.mm-menu-toggle')) return;
+    const list = event.target.closest('.mm-command-list');
+    if (!list || event.target.closest('button.dropdown-item')) closeMenus();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const open = toggles.find(button => button.getAttribute('aria-expanded') === 'true');
+    if (!open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeMenus();
+    open.focus();
+  }, true);
 }
 
 function refreshFusionControls(){
@@ -711,18 +738,7 @@ $(document).ready(function () {
     saveForm(name);
     refreshAllMenus();
   });
-  // load
-  document.getElementById('loadSelect').addEventListener('change', function () {
-    if (!this.value) return;
-    loadForm(this.value);
-    this.value = '';
-  });
-  // delele
-  document.getElementById('deleteSelect').addEventListener('change', function () {
-    if (!this.value) return;
-    deleteSave(this.value);
-    this.value = '';
-  });
+  initCommandMenus();
 
   /////////////////////////////////
   $("#btnZoom").on("click", function(e) {

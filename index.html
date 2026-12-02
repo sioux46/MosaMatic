@@ -410,6 +410,12 @@
           <div  id="mosaicContainer"></div>  <!--class="transition-width"-->
         </div>
       </div>
+        <div class="row mb-2" id="lockControls" style="display:none">
+          <div class="col-12 d-flex align-items-center justify-content-between">
+            <small id="lockCount" aria-live="polite"></small>
+            <button id="unlockAll" type="button" class="btn btn-sm btn-light">Tout déverrouiller</button>
+          </div>
+        </div>
       <div id="magicBlock" class= "mb-4">
         <div class= "row mb-2">
           <div class= "col-6">
@@ -427,60 +433,49 @@
           </div>
           -->
         </div>
+        <!-- Sauvegarde de la composition -->
+        <div class="row mb-2"><div class="col-12">
+          <input id="saveName" type="text" class="form-control form-control-sm" placeholder="Nom sauvegarde">
+        </div></div>
+        <div class="row mb-2">
+          <div class="col-6">
+            <button type="button" class="btn btn-sm btn-success w-100 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="saveMenu">Sauver</button>
+          </div>
+          <div class="col-6">
+            <button type="button" class="btn btn-sm btn-light w-100 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="loadMenu">Charger</button>
+          </div>
+          <div class="col-12" id="saveMenu" hidden>
+            <div class="mm-command-list">
+              <button id="saveBtn" type="button" class="dropdown-item" data-mm-tip="Enregistrer la composition exacte dans le stockage local.">Stockage local</button>
+              <button id="btnExportMM" type="button" class="dropdown-item" data-mm-tip="Télécharger ou partager la description de la mosaïque.">Fichier .mm</button>
+            </div>
+          </div>
+          <div class="col-12" id="loadMenu" hidden>
+            <div class="mm-command-list">
+              <button id="btnImportMM" type="button" class="dropdown-item" data-mm-tip="Charger une mosaïque depuis un fichier.">Importer un fichier .mm…</button>
+              <div id="loadSelect"></div>
+            </div>
+          </div>
+          <input id="mmFile" type="file" hidden>
+          <small id="mmStatus" class="col-12" role="status" aria-live="polite"></small>
+        </div>
+        <div class="row mb-2"><div class="col-12">
+          <button type="button" class="btn btn-sm btn-outline-danger w-100 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="deleteSelect">Supprimer une sauvegarde</button>
+          <div id="deleteSelect" class="mm-command-list" hidden></div>
+        </div></div>
+        <div class="gap mb-2"></div>
         <div class="row mb-2" id="exportControls">
           <div class="col-12">
             <div class="input-group input-group-sm">
               <select id="exportResolution" class="form-select w-50" aria-label="Format d’export"><option value="256">PNG — 256 px</option><option value="512">PNG — 512 px</option><option value="1024">PNG — 1024 px</option><option value="2048" selected>PNG — 2048 px</option><option value="4096">PNG — 4096 px</option><option value="svg">SVG — Vectoriel</option></select>
-              <button id="btnCapture" type="button" class="btn btn-light w-50">Export</button>
+              <button type="button" class="btn btn-light w-50 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="exportMenu">Exporter</button>
             </div>
-          </div>
-        </div>
-        <div class="row mb-2" id="shareControls" hidden>
-          <div class="col-12">
-            <button id="btnShare" type="button" class="btn btn-sm btn-light w-100">Partager</button>
+            <div id="exportMenu" class="mm-command-list" hidden>
+              <button id="btnCapture" type="button" class="dropdown-item">Télécharger</button>
+              <div id="shareControls" hidden><button id="btnShare" type="button" class="dropdown-item">Partager</button></div>
+            </div>
             <small id="shareStatus" role="status" aria-live="polite"></small>
           </div>
-        </div>
-        <div class="row mb-2" id="lockControls" style="display:none">
-          <div class="col-12 d-flex align-items-center justify-content-between">
-            <small id="lockCount" aria-live="polite"></small>
-            <button id="unlockAll" type="button" class="btn btn-sm btn-light">Tout déverrouiller</button>
-          </div>
-        </div>
-        <!-- sauvegarde -->
-        <div class="row mb-0">
-          <div class="col-6">
-            <input id="saveName" type="text"
-                   class="form-control form-control-sm"
-                   placeholder="Nom sauvegarde">
-          </div>
-          <div class="col-6">
-            <select id="loadSelect"
-                    class="form-select form-select-sm">
-              <option value="">Charger…</option>
-            </select>
-          </div>
-        </div>
-        <!---->
-        <div class="row mb-2">
-          <div class="col-6">
-            <button id="saveBtn" type="button"
-                    class="btn btn-sm btn-success w-100" data-mm-tip="Enregistrer la composition exacte dans le stockage local.">
-              Sauver
-            </button>
-          </div>
-          <div class="col-6">
-            <select id="deleteSelect"
-                    class="form-select form-select-sm text-danger">
-              <option value="">Supprimer…</option>
-            </select>
-          </div>
-        </div>
-        <div class="row mb-2">
-          <div class="col-6"><button id="btnImportMM" type="button" class="btn btn-sm btn-light w-100" data-mm-tip="Charger une mosaïque depuis un fichier.">Importer .mm</button></div>
-          <div class="col-6"><button id="btnExportMM" type="button" class="btn btn-sm btn-light w-100" data-mm-tip="Télécharger ou partager la description de la mosaïque.">Exporter .mm</button></div>
-          <input id="mmFile" type="file" hidden>
-          <small id="mmStatus" class="col-12" role="status" aria-live="polite"></small>
         </div>
         <div class="gap mb-3"></div> <!-- gap -->
         <div class="row mb-2">
