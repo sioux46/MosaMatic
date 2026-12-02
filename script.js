@@ -765,14 +765,14 @@ $(document).ready(function () {
   $(document).on("input change", "#nuances, #nuanceIntensity", updateNuances);
   $(document).on("change", "#weighting", function () {
     updateWeightControls();
-    scheduleUpdate();
+    historyQueue();
   });
   $(document).on("input change", "#weight1, #weight2, #weight3, #weight4", function () {
     updateWeightControls();
-    if ($('#weighting').prop('checked')) scheduleUpdate();
+    historyQueue();
   });
   $(document).on("change", "#tilec1, #tilec2, #tilec3, #tilec4", function () {
-    if ($('#weighting').prop('checked') || $('#rulesEnabled').prop('checked')) scheduleUpdate();
+    historyQueue();
   });
   updateWeightControls();
   // Synchronisation des champs numériques et des curseurs.
