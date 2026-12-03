@@ -885,6 +885,7 @@ $(document).ready(function () {
       animagic($("#anim2").val());
     }
     else clearInterval(timer);
+    queueCanvas(); // Actualiser les marqueurs même sans nouvelle génération.
   });
 
   $(document).on("input", "#anim2", function(e) {
@@ -1045,7 +1046,7 @@ function syncDimensionLimit(){
  setDimensions(...dims);
  return w!==Number($('#width').val())||h!==Number($('#height').val());
 }
-function queueCanvas(){if(canvasRAF)return;canvasRAF=requestAnimationFrame(()=>{canvasRAF=0;const c=document.getElementById('mosaicCanvas');if(c)drawCanvas(c,true,false);});}
+function queueCanvas(){if(canvasRAF)return;canvasRAF=requestAnimationFrame(()=>{canvasRAF=0;const c=document.getElementById('mosaicCanvas');if(c)drawCanvas(c,!$('#anim').prop('checked'),false);});}
 function refreshCanvasLocks(){ $('#lockCount').text(lockedPieces.length+' verrouillée(s)'); $('#lockControls').toggle($('#locking').prop('checked')||lockedPieces.length>0); }
 function mountCanvas(){
  const m=canvasModel; document.documentElement.style.setProperty('--rows',m.H);document.documentElement.style.setProperty('--cols',m.L);
@@ -1273,7 +1274,7 @@ function historyRestore(state){
 }
 function historyMove(delta){
  historyEditing=null;
- if(historyAnimation){clearInterval(timer);timer=null;$('#anim').prop('checked',false);historyAnimation=false;}
+ if(historyAnimation){clearInterval(timer);timer=null;$('#anim').prop('checked',false);historyAnimation=false;queueCanvas();}
  historyFlush();
  const next=historyIndex+delta;
  if(next<0||next>=historyStates.length)return;
