@@ -764,7 +764,25 @@ function initCommandMenus() {
 function refreshFusionControls(){
   $('#fusionControls').toggle($('#fusion').prop('checked'));
 }
-function resizeMosaic() { queueCanvas(); }
+// Tester la disposition normale, même lorsque la colonne gauche est masquée.
+function hasTwoColumns() {
+  const left = document.getElementById('col-gauche');
+  if (!left || !left.parentElement) return false;
+  const width = getComputedStyle(left).width;
+  const rowWidth = left.parentElement.clientWidth;
+  if (!rowWidth) return false;
+  const ratio = width.endsWith('%') ? parseFloat(width) / 100 : parseFloat(width) / rowWidth;
+  return ratio <= 0.51;
+}
+function resizeMosaic() {
+  if (!hasTwoColumns() && !formVisible) {
+    formVisible = true;
+    $("#col-gauche").stop(true, false).show();
+    $("#col-droite")[0].classList.value = colDroite;
+    $("#this").css("backgroundColor", "#eee");
+  }
+  queueCanvas();
+}
 window.addEventListener('orientationchange', resizeMosaic);
 window.addEventListener('resize', resizeMosaic);
 
@@ -823,7 +841,9 @@ $(document).ready(function () {
 
 
 ///////////////////
-  $("#btnMosaMagic").on("click", () => { $("#submit").trigger("click"); });
+  $("#btnMosaMagic").on("click", () => {
+    $("#submit").trigger("click");
+  });
 
   $('#locking').on('change', refreshLockMarkers);
   $('#unlockAll').on('click', unlockAllPieces);
@@ -831,7 +851,6 @@ $(document).ready(function () {
   $("#mosaicContainer").on("click", (event) => {
     if ($('#locking').prop('checked')) { togglePieceLock(event); return; }
     if ( $("#anim")[0].checked ) $("#anim").trigger("click");
-    else $("#submit").trigger("click");
   });
 
   // screenshot
@@ -843,6 +862,7 @@ $(document).ready(function () {
   });
 
   initFileShare();
+  initMosaicVideo();
   initMMFiles();
 
   // save
@@ -859,9 +879,16 @@ $(document).ready(function () {
     refreshAllMenus();
   });
   initCommandMenus();
+  const videoToggle = document.getElementById('videoToggle');
+  const videoControls = document.getElementById('videoControls');
+  videoToggle.addEventListener('click', () => {
+    videoControls.hidden = !videoControls.hidden;
+    videoToggle.setAttribute('aria-expanded', String(!videoControls.hidden));
+  });
 
   /////////////////////////////////
   $("#btnZoom").on("click", function(e) {
+    if (!hasTwoColumns() || $("#col-gauche").is(":animated")) return;
     if ( formVisible ) $("#this").css("backgroundColor", "#aaa");
     else $("#this").css("backgroundColor", "#eee");
     handleDouble();
@@ -872,7 +899,7 @@ $(document).ready(function () {
     if (e.key !== "Escape" || e.repeat || e.originalEvent?.repeat ||
         e.originalEvent?.isComposing || e.isDefaultPrevented() ||
         $(e.target).closest("input, textarea, select, [contenteditable]:not([contenteditable=false])").length) return;
-    if ($("#col-gauche").is(":animated")) return;
+    if (!hasTwoColumns() || $("#col-gauche").is(":animated")) return;
     e.preventDefault();
     $("#btnZoom").trigger("click");
   });
@@ -1046,7 +1073,7 @@ function syncDimensionLimit(){
  setDimensions(...dims);
  return w!==Number($('#width').val())||h!==Number($('#height').val());
 }
-function queueCanvas(){if(canvasRAF)return;canvasRAF=requestAnimationFrame(()=>{canvasRAF=0;const c=document.getElementById('mosaicCanvas');if(c)drawCanvas(c,!$('#anim').prop('checked'),false);});}
+function queueCanvas(){if(canvasRAF)return;canvasRAF=requestAnimationFrame(()=>{canvasRAF=0;const c=document.getElementById('mosaicCanvas');if(c)drawCanvas(c,!$('#anim').prop('checked'),false);markMosaicVideoDirty();});}
 function refreshCanvasLocks(){ $('#lockCount').text(lockedPieces.length+' verrouillée(s)'); $('#lockControls').toggle($('#locking').prop('checked')||lockedPieces.length>0); }
 function mountCanvas(){
  const m=canvasModel; document.documentElement.style.setProperty('--rows',m.H);document.documentElement.style.setProperty('--cols',m.L);
@@ -1592,3 +1619,168 @@ function preventMosaicPageGesture(event) {
   document.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) arm(target(e.target)); });
   document.addEventListener('focusout', hide);
 })();
+
+// Vidéo locale : surface fixe, rendu export sans marqueurs, aucun état sauvegardé.
+let mosaicVideoDirty = false;
+function markMosaicVideoDirty(){ mosaicVideoDirty=true; }
+function initMosaicVideo(){
+ const el=id=>document.getElementById(id);
+ const start=el('videoStart'),stop=el('videoStop'),download=el('videoDownload'),share=el('videoShare'),status=el('videoStatus');
+ const settings=['videoResolution','videoFps','videoDuration','videoQuality'].map(el);
+ const mode=el('videoMode');
+ let active=null, file=null, pending=false;
+ const supported=typeof MediaRecorder==='function' && typeof HTMLCanvasElement.prototype.captureStream==='function';
+ const displaySupported=typeof MediaRecorder==='function' && typeof navigator.mediaDevices?.getDisplayMedia==='function';
+ const available=()=>mode.value==='interface'?displaySupported:supported;
+ const canShare=()=>{try{return !!(file&&navigator.canShare&&navigator.share&&navigator.canShare({files:[file]}));}catch(e){return false;}};
+ function refresh(){const busy=!!active||pending;start.disabled=!available()||busy;stop.disabled=!active||active.stopping;mode.disabled=busy;settings.forEach(e=>e.disabled=busy);el('videoResolutionGroup').hidden=mode.value==='interface';download.disabled=!file||busy;share.disabled=busy||!canShare();}
+ mode.addEventListener('change',()=>{refresh();status.textContent=available()?'':'Capture vidéo non prise en charge par ce navigateur.';});
+ function finish(s){
+   clearInterval(s.tick);clearTimeout(s.limit);s.cleanupCrop?.();s.stream.getTracks().forEach(t=>t.stop());
+   if(active===s)active=null;
+ }
+ function requestStop(message){
+   const s=active;if(!s||s.stopping)return;s.stopping=true;s.message=message||'';
+   clearInterval(s.tick);clearTimeout(s.limit);refresh();status.textContent='Finalisation…';
+   try{if(s.recorder.state!=='inactive')s.recorder.stop();}catch(e){finish(s);refresh();status.textContent='Arrêt vidéo impossible.';}
+ }
+ function paint(s){
+   drawCanvas(s.render,false,true,s.resolution);
+   const c=s.canvas,ctx=c.getContext('2d'),r=s.render;
+   const scale=Math.min(c.width/r.width,c.height/r.height),w=r.width*scale,h=r.height*scale;
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(r,(c.width-w)/2,(c.height-h)/2,w,h);
+   mosaicVideoDirty=false;
+ }
+ start.addEventListener('click',async()=>{
+   const display=mode.value==='interface';
+   if(active||pending||!available()||(!display&&!canvasModel))return;
+   let stream, cleanupCrop;
+   try{
+     const resolution=Number(settings[0].value),fps=Number(settings[1].value),duration=Number(settings[2].value),quality=settings[3].value;
+     let render,canvas;
+     const s={display,resolution,chunks:[],bytes:0,stopping:false,message:''};
+     if(display){
+       pending=true;refresh();status.textContent='Choisis l’onglet MosaMagic pour capturer uniquement le viewport…';
+       stream=await navigator.mediaDevices.getDisplayMedia({
+         video:{frameRate:{ideal:fps},displaySurface:'browser'},audio:false,
+         preferCurrentTab:true,selfBrowserSurface:'include',surfaceSwitching:'exclude'
+       });
+     }else{
+       render=document.createElement('canvas');canvas=document.createElement('canvas');
+       drawCanvas(render,false,true,resolution);
+       canvas.width=Math.max(2,Math.round(render.width/2)*2);canvas.height=Math.max(2,Math.round(render.height/2)*2);
+       Object.assign(s,{render,canvas});paint(s);stream=canvas.captureStream(fps);
+     }
+     s.stream=stream;s.started=Date.now();
+     const track=stream.getVideoTracks()[0];
+     if(!track||track.readyState==='ended')throw new Error('Capture terminée.');
+     const dimensions=track.getSettings?track.getSettings():{};
+     // Diagnostic Safari : mesurer la capture et le viewport sans recadrage.
+     const safariMac=display && /Macintosh/.test(navigator.userAgent) && /Safari\//.test(navigator.userAgent) && !/Chrome\/|Chromium\/|Edg\/|OPR\//.test(navigator.userAgent);
+     function logSafariViewport(reason){
+       if(!safariMac)return;
+       const d=track.getSettings?track.getSettings():{},v=window.visualViewport;
+       console.info('[MosaMagic Safari] Viewport', JSON.stringify({reason,
+         capture:{width:d.width,height:d.height,displaySurface:d.displaySurface,frameRate:d.frameRate},
+         viewport:{width:innerWidth,height:innerHeight},
+         window:{width:outerWidth,height:outerHeight,x:screenX,y:screenY},
+         visualViewport:v?{width:v.width,height:v.height,scale:v.scale,offsetLeft:v.offsetLeft,offsetTop:v.offsetTop}:null,
+         devicePixelRatio:devicePixelRatio,
+         screen:{width:screen.width,height:screen.height,availWidth:screen.availWidth,availHeight:screen.availHeight}
+       }));
+     }
+     logSafariViewport('début');
+     // Safari : recadrage expérimental de la fenêtre MosaMagic.
+     let cropped=false;
+     if(safariMac && dimensions.displaySurface==='window' && supported){
+       const source=stream, video=document.createElement('video');
+       let output, cropTimer;
+       cleanupCrop=()=>{clearInterval(cropTimer);video.pause();video.srcObject=null;output?.getTracks().forEach(t=>t.stop());};
+       try{
+         video.muted=true;video.playsInline=true;video.srcObject=source;
+         let timeout;
+         try{await Promise.race([video.play(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Flux vidéo indisponible')),5000);})]);}finally{clearTimeout(timeout);}
+         const geometry=()=>{
+           const w=video.videoWidth,h=video.videoHeight,scale=w/window.innerWidth;
+           const ch=Math.round(window.innerHeight*scale),y=h-ch;
+           if(!w||!h||!Number.isFinite(scale)||ch<2||y<0||y>Math.max(300*scale,h*.4))throw new Error('Géométrie de capture incompatible');
+           return {w,h:ch,y};
+         };
+         const g=geometry(),c=document.createElement('canvas');
+         c.width=Math.max(2,Math.ceil(g.w/2)*2);c.height=Math.max(2,Math.ceil(g.h/2)*2);
+         const ctx=c.getContext('2d');
+         const draw=()=>{
+           const r=geometry(),scale=(r.w===g.w&&r.h===g.h)?1:Math.min(c.width/r.w,c.height/r.h),w=Math.round(r.w*scale),h=Math.round(r.h*scale);
+           ctx.imageSmoothingEnabled=scale!==1;
+           ctx.imageSmoothingQuality='high';
+           ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+           ctx.drawImage(video,0,r.y,r.w,r.h,Math.floor((c.width-w)/2),Math.floor((c.height-h)/2),w,h);
+         };
+         draw();output=c.captureStream(fps);
+         if(!output.getVideoTracks().length||track.readyState==='ended')throw new Error('Flux recadré indisponible');
+         stream=output;canvas=c;cropped=true;
+         const release=cleanupCrop;
+         cleanupCrop=()=>{release();source.getTracks().forEach(t=>t.stop());};
+         s.cleanupCrop=cleanupCrop;
+         cropTimer=setInterval(()=>{try{draw();}catch(e){if(active===s)requestStop('Recadrage interrompu.');}},1000/fps);
+         console.info('[MosaMagic Safari] Recadrage',{sourceWidth:g.w,sourceHeight:video.videoHeight,cropY:g.y,width:c.width,height:c.height});
+       }catch(e){cleanupCrop();cleanupCrop=null;stream=source;console.warn('[MosaMagic Safari] Recadrage indisponible',e);}
+     }
+     s.stream=stream;s.started=Date.now();
+
+     const captureWarning=cropped?' — Viewport recadré (Safari).':display&&dimensions.displaySurface!=='browser'
+       ? (dimensions.displaySurface?' — Les barres du navigateur ou le bureau peuvent être visibles.':' — Capture du viewport non confirmée.') : '';
+     const macChrome=display && /Macintosh/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent) && !/Edg\/|OPR\//.test(navigator.userAgent);
+     const types=macChrome
+       ? ['video/webm;codecs=vp8','video/webm;codecs=vp9','video/webm','video/mp4']
+       : ['video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+     const mime=types.find(t=>typeof MediaRecorder.isTypeSupported==='function'&&MediaRecorder.isTypeSupported(t));
+     // Débit cible proportionnel au nombre de pixels et à la fréquence effective.
+     const qualityMbps=({standard:8,high:16,max:32})[quality]||16;
+     const effectiveFps=canvas?fps:(dimensions.frameRate||fps);
+     const pixels=(canvas?.width||dimensions.width||1920)*(canvas?.height||dimensions.height||1080);
+     const options={videoBitsPerSecond:Math.round(Math.min(80000000,Math.max(1500000,qualityMbps*1000000*pixels/(1920*1080)*effectiveFps/30)))};
+     if(mime)options.mimeType=mime;
+     const recorder=new MediaRecorder(stream,options);s.recorder=recorder;
+     console.info('[MosaMagic vidéo] Capture', {quality, targetBitrate:options.videoBitsPerSecond, outputWidth:canvas?.width||dimensions.width, outputHeight:canvas?.height||dimensions.height, macChrome, requestedMime:mime, actualMime:recorder.mimeType, width:dimensions.width, height:dimensions.height, frameRate:dimensions.frameRate, displaySurface:dimensions.displaySurface, bitrate:recorder.videoBitsPerSecond});
+     recorder.ondataavailable=e=>{if(e.data.size){s.chunks.push(e.data);s.bytes+=e.data.size;if(s.bytes>=128*1024*1024&&active===s)requestStop('Limite mémoire atteinte.');}};
+     recorder.onerror=e=>{if(display)console.error('[MosaMagic vidéo] Encodage',e.error||e);s.failed=true;requestStop('Erreur d’encodage.');};
+     recorder.onstop=()=>{
+       const finalSettings=display&&track.getSettings?track.getSettings():null;
+       logSafariViewport('fin');
+       finish(s);
+       const type=recorder.mimeType||s.chunks[0]?.type||mime||'';
+       if(display)console.info('[MosaMagic vidéo] Finalisation',{mime:type, durationSeconds:(Date.now()-s.started)/1000, bytes:s.bytes, chunks:s.chunks.length, failed:!!s.failed, finalSettings});
+       if(!s.failed&&s.bytes&&/video\/(mp4|webm)/i.test(type)){
+         const ext=/mp4/i.test(type)?'mp4':'webm';file=new File(s.chunks,(s.display?'MosaMagic-interface.':'MosaMagic.')+ext,{type:'video/'+ext});
+         status.textContent=(s.message?s.message+' ':'')+'Vidéo '+ext.toUpperCase()+' prête ('+(file.size/1048576).toFixed(1)+' Mo).';
+       }else status.textContent='Aucune vidéo exploitable.';
+       s.chunks.length=0;refresh();
+     };
+     recorder.start(1000);active=s;pending=false;file=null;
+     track.addEventListener('ended',()=>{if(active===s)requestStop('Capture terminée.');});refresh();
+     status.textContent='Enregistrement : 0 s'+captureWarning;
+     let lastSafariGeometry='';
+     s.tick=setInterval(()=>{
+       if(s.stopping)return;
+       try{
+         if(safariMac){
+           const d=track.getSettings?track.getSettings():{};
+           const geometry=[innerWidth,innerHeight,outerWidth,outerHeight,devicePixelRatio,d.width,d.height].join(':');
+           if(geometry!==lastSafariGeometry){lastSafariGeometry=geometry;logSafariViewport('dimensions');}
+         }
+         if(!display&&mosaicVideoDirty)paint(s);
+         // Une image identique maintient la durée des séquences immobiles.
+         else if(!display){const ctx=canvas.getContext('2d');ctx.drawImage(render,(canvas.width-Math.min(canvas.width/render.width,canvas.height/render.height)*render.width)/2,(canvas.height-Math.min(canvas.width/render.width,canvas.height/render.height)*render.height)/2,Math.min(canvas.width/render.width,canvas.height/render.height)*render.width,Math.min(canvas.width/render.width,canvas.height/render.height)*render.height);}
+         const elapsed=Math.floor((Date.now()-s.started)/1000);if(elapsed!==s.elapsed){s.elapsed=elapsed;status.textContent='Enregistrement : '+elapsed+' s'+captureWarning;}
+       }catch(e){requestStop('Rendu vidéo interrompu.');}
+     },display?250:1000/fps);
+     if(duration)s.limit=setTimeout(()=>requestStop(),duration*1000);
+   }catch(e){cleanupCrop?.();if(stream)stream.getTracks().forEach(t=>t.stop());active=null;pending=false;refresh();status.textContent=e.name==='NotAllowedError'||e.name==='AbortError'?'Capture annulée ou non autorisée.':'Enregistrement indisponible : '+(e.message||'erreur');}
+ });
+ stop.addEventListener('click',()=>requestStop());
+ download.addEventListener('click',()=>{if(!file)return;const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);});
+ share.addEventListener('click',async()=>{if(!canShare())return;try{await navigator.share({files:[file]});}catch(e){if(e.name!=='AbortError')status.textContent='Partage indisponible. Utilise Télécharger.';}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!active.display)requestStop('Enregistrement arrêté en arrière-plan.');});
+ refresh();if(!supported)status.textContent='Capture vidéo non prise en charge par ce navigateur.';
+}

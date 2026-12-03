@@ -230,3 +230,18 @@ textarea {
   padding: .4rem .75rem;
 }
 .mm-command-list .dropdown-item:disabled { opacity: .5; }
+
+/* Cadre commun des commandes d’export. */
+.mm-export-group {
+  position: relative;
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+.mm-export-group::before {
+  content: "";
+  position: absolute;
+  inset: -4px calc(var(--bs-gutter-x, 1.5rem) * .5 - 4px);
+  border: 1px solid #adb5bd;
+  border-radius: .375rem;
+  pointer-events: none;
+}

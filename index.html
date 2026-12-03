@@ -487,16 +487,40 @@
           <small id="mmStatus" class="col-12" role="status" aria-live="polite"></small>
         </div>
         <div class="row mb-2" id="exportControls">
-          <div class="col-12">
-            <div class="input-group input-group-sm">
-              <select id="exportResolution" class="form-select w-50" aria-label="Format d’export"><option value="256">PNG — 256 px</option><option value="512">PNG — 512 px</option><option value="1024">PNG — 1024 px</option><option value="2048" selected>PNG — 2048 px</option><option value="4096">PNG — 4096 px</option><option value="svg">SVG — Vectoriel</option></select>
-              <button type="button" class="btn btn-light w-50 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="exportMenu">Exporter</button>
+          <div class="col-8">
+            <div class="row mm-export-group">
+              <div class="col-6">
+                  <button type="button" class="btn btn-sm btn-light w-100 dropdown-toggle mm-menu-toggle" aria-expanded="false" aria-controls="exportMenu">Exporter</button>
+              </div>
+              <div class="col-6">
+                  <select id="exportResolution" class="form-select form-select-sm w-100" aria-label="Format d’export"><option value="256">PNG — 256 px</option><option value="512">PNG — 512 px</option><option value="1024">PNG — 1024 px</option><option value="2048" selected>PNG — 2048 px</option><option value="4096">PNG — 4096 px</option><option value="svg">SVG — Vectoriel</option></select>
+              </div>
             </div>
+          </div>
+          <div class="col-4 d-flex align-items-center">
+            <button id="videoToggle" type="button" class="btn btn-sm btn-light w-100 dropdown-toggle" aria-expanded="false" aria-controls="videoControls">Vidéo</button>
+          </div>
+          <div class="col-12">
             <div id="exportMenu" class="mm-command-list" hidden>
               <button id="btnCapture" type="button" class="dropdown-item">Télécharger</button>
               <div id="shareControls" hidden><button id="btnShare" type="button" class="dropdown-item">Partager</button></div>
             </div>
             <small id="shareStatus" role="status" aria-live="polite"></small>
+          </div>
+        </div>
+        <div id="videoControls" class="mb-2 border rounded p-2" hidden>
+          <div class="fw-semibold">Enregistrement vidéo</div>
+          <div class="row g-2 mt-1">
+            <div class="col-12"><label for="videoMode" class="form-label small mb-0">Source vidéo</label><select id="videoMode" class="form-select form-select-sm"><option value="mosaic">Mosaïque seule</option><option value="interface">Interface entière</option></select></div>
+            <div class="col-6" id="videoResolutionGroup"><label for="videoResolution" class="form-label small mb-0">Côté long</label><select id="videoResolution" class="form-select form-select-sm"><option value="720">720 px</option><option value="1080" selected>1080 px</option><option value="2048">2048 px</option><option value="4096">4096 px</option></select></div>
+            <div class="col-6"><label for="videoFps" class="form-label small mb-0">Images/seconde</label><select id="videoFps" class="form-select form-select-sm"><option>15</option><option>25</option><option selected>30</option><option>60</option></select></div>
+            <div class="col-12"><label for="videoQuality" class="form-label small mb-0">Qualité vidéo</label><select id="videoQuality" class="form-select form-select-sm"><option value="standard">Standard</option><option value="high" selected>Haute définition</option><option value="max">Maximale</option></select></div>
+            <div class="col-12"><label for="videoDuration" class="form-label small mb-0">Durée maximale</label><select id="videoDuration" class="form-select form-select-sm"><option value="0">Arrêt manuel</option><option value="10">10 secondes</option><option value="30">30 secondes</option><option value="60">1 minute</option><option value="300">5 minutes</option></select></div>
+            <div class="col-6"><button id="videoStart" type="button" class="btn btn-sm btn-outline-danger w-100">● Enregistrer</button></div>
+            <div class="col-6"><button id="videoStop" type="button" class="btn btn-sm btn-light w-100" disabled>■ Arrêter</button></div>
+            <div class="col-6"><button id="videoDownload" type="button" class="btn btn-sm btn-light w-100" disabled>Télécharger</button></div>
+            <div class="col-6"><button id="videoShare" type="button" class="btn btn-sm btn-light w-100" disabled>Partager</button></div>
+            <small id="videoStatus" class="col-12" role="status" aria-live="polite"></small>
           </div>
         </div>
         <div class="gap mb-3"></div> <!-- gap -->
