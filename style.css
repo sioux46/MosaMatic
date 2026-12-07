@@ -245,3 +245,8 @@ textarea {
   border-radius: .375rem;
   pointer-events: none;
 }
+
+/* Sélection rectangulaire : overlay DOM, absent des exports. */
+#mosaicCanvas { touch-action: manipulation; }
+#mosaicContainer.mm-locking #mosaicCanvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.mm-lock-rectangle { display: none; position: absolute; pointer-events: none; box-sizing: border-box; border: 2px dashed #f5c542; background: rgba(245,197,66,.15); z-index: 2; }

@@ -15,26 +15,11 @@
       <h1 class="text-center" style="margin-bottom:0;"><span>MosaMagic</span></h1>
       <h6 class="text-center">&nbsp;</h6>
       <form id="mosaicForm" style="position:relative;">
-        <!-- Mode photographique -->
-        <div class="form-check form-switch mb-2">
-          <input id="photoMode" class="form-check-input" type="checkbox" data-mm-tip="Créer une mosaïque à partir d’une photographie.">
-          <label class="form-check-label" for="photoMode">Mode photographique</label>
-        </div>
-        <div id="photoControls" class="mb-3" style="display:none">
-          <input id="photoFile" type="file" accept="image/*" class="form-control form-control-sm mb-2">
-          <img id="photoPreview" alt="Image source" style="display:none;max-width:100%;max-height:120px" class="mb-2">
-          <select id="photoColors" class="form-select form-select-sm mb-2" aria-label="Couleurs photographiques">
-            <option value="free">Couleurs libres</option><option value="imposed">Palette imposée</option><option value="extracted">Palette extraite</option>
-          </select>
-          <div class="d-flex align-items-center gap-2"><label for="photoFidelity">Fidélité</label><input id="photoFidelity" type="range" min="0" max="100" value="75" class="form-range"><output id="photoValue">75 %</output></div>
-          <button id="photoFit" type="button" class="btn btn-sm btn-outline-secondary">Adapter L / H à la photo</button>
-          <small id="photoStatus" class="d-block" aria-live="polite"></small>
-        </div>
         <!-- Palettes prédéfinies -->
         <div class="row mb-2 align-items-center g-2">
           <div class="col">
             <div class="input-group input-group-sm">
-              <label class="input-group-text" for="paletteSelect" style="height:32px !important;">Palette:</label>
+              <label class="input-group-text" for="paletteSelect" style="height:auto !important;">Palette</label>
               <select id="paletteSelect" class="form-select" aria-label="Palette de couleurs">
                 <option value="custom">Personnalisée</option>
                 <option value="0">Originale</option>
@@ -331,58 +316,86 @@
           <small id="symmetryStatus" role="status" aria-live="polite"></small>
         </div>
         <div class="gap mb-2"></div>
-        <!--                   Cadre  -->
-        <div class="row mb-2">
-          <div class="col-5">
-            <div class="input-group">
-              <div class="input-group-text">
-                  <label class="form-check-label">Cadre</label>
-                </div>
-              <input id="frameSize" type="number" min="0" max="100" step="1" class="form-control" placeholder="Largeur des bords" value="0">
+        <!-- Mode photographique -->
+        <div class="form-check form-switch mb-2">
+          <input id="photoMode" class="form-check-input" type="checkbox" data-mm-tip="Créer une mosaïque à partir d’une photographie.">
+          <label class="form-check-label" for="photoMode">Mode photographique</label>
+        </div>
+        <div id="photoControls" class="mb-3" style="display:none">
+          <input id="photoFile" type="file" accept="image/*" class="form-control form-control-sm mb-2">
+          <img id="photoPreview" alt="Image source" style="display:none;max-width:100%;max-height:120px" class="mb-2">
+          <select id="photoColors" class="form-select form-select-sm mb-2" aria-label="Couleurs photographiques">
+            <option value="free">Couleurs libres</option><option value="imposed">Palette imposée</option><option value="extracted">Palette extraite</option>
+          </select>
+          <div class="d-flex align-items-center gap-2"><label for="photoFidelity">Fidélité</label><input id="photoFidelity" type="range" min="0" max="100" value="75" class="form-range"><output id="photoValue">75 %</output></div>
+          <div class="form-check form-switch mb-2">
+            <input id="photoBackground" class="form-check-input" type="checkbox" data-mm-tip="Afficher la photographie originale en arrière-plan, toujours opaque.">
+            <label class="form-check-label" for="photoBackground">Fond photographique</label>
+          </div>
+          <div class="d-flex align-items-center gap-2 mb-2"><label for="photoOpacity">Opacité</label><input id="photoOpacity" type="range" min="0" max="100" value="100" class="form-range" data-mm-tip="Régler uniquement l’opacité des pièces sur le fond photographique."><output id="photoOpacityValue">100 %</output></div>
+          <button id="photoFit" type="button" class="btn btn-sm btn-outline-secondary">Adapter L / H à la photo</button>
+          <small id="photoStatus" class="d-block" aria-live="polite"></small>
+        </div>
+        <div class="gap mb-2"></div>
+        <div class="form-check form-switch mb-2">
+          <input id="frameControlsToggle" class="form-check-input" type="checkbox" aria-controls="frameControls" aria-expanded="false" data-mm-tip="Afficher ou masquer les réglages de l’encadrement.">
+          <label class="form-check-label" for="frameControlsToggle">Encadrement</label>
+        </div>
+        <div id="frameControls" hidden>
+          <!--                   Cadre  -->
+          <div class="row mb-2">
+            <div class="col-5">
+              <div class="input-group">
+                <div class="input-group-text">
+                    <label class="form-check-label">Cadre</label>
+                  </div>
+                <input id="frameSize" type="number" min="0" max="100" step="1" class="form-control" placeholder="Largeur des bords" value="0">
+              </div>
+            </div>
+            <div class="col-4">
+              <input id="frameSize2" type="range" class="form-range" min="0" max="100" step="1" value="0">
+            </div>
+            <div class="col-3">
+              <input id="frameColor" type="color" value="#afc1c0" class="form-control color-input">
             </div>
           </div>
-          <div class="col-4">
-            <input id="frameSize2" type="range" class="form-range" min="0" max="100" step="1" value="0">
-          </div>
-          <div class="col-3">
-            <input id="frameColor" type="color" value="#afc1c0" class="form-control color-input">
-          </div>
-        </div>
 
-        <div class="row">
-          <div class="col-5 col-md-6 col-sm-5 mb-2">
-            <div class="input-group">
-              <div class="input-group-text">Marge</div>
-              <input id="paddingSize" type="number" min="0" max="100" step="1" class="form-control" placeholder="Taille de la marge" value="0">
+          <div class="row">
+            <div class="col-5 col-md-6 col-sm-5 mb-2">
+              <div class="input-group">
+                <div class="input-group-text">Marge</div>
+                <input id="paddingSize" type="number" min="0" max="100" step="1" class="form-control" placeholder="Taille de la marge" value="0">
+              </div>
+            </div>
+            <div class="col">
+              <input id="paddingSize2" type="range" class="form-range" min="0" max="100" step="1" value="0">
             </div>
           </div>
-          <div class="col">
-            <input id="paddingSize2" type="range" class="form-range" min="0" max="100" step="1" value="0">
-          </div>
-        </div>
-        <!---->
-        <div class="row mb-1">
-          <div class="col-5 col-md-6 col-sm-5">
-            <div class="input-group">
-              <div class="input-group-text">Angle&nbsp;</div>
-              <input id="frameAngle" type="number" min="0" max="800" step="1" class="form-control" placeholder="Angle du cadre" value="0">
+          <!---->
+          <div class="row mb-1">
+            <div class="col-5 col-md-6 col-sm-5">
+              <div class="input-group">
+                <div class="input-group-text">Angle&nbsp;</div>
+                <input id="frameAngle" type="number" min="0" max="800" step="1" class="form-control" placeholder="Angle du cadre" value="0">
+              </div>
+            </div>
+            <div class="col">
+              <input id="frameAngle2" type="range" class="form-range" min="0" max="800" step="1" value="0">
             </div>
           </div>
-          <div class="col">
-            <input id="frameAngle2" type="range" class="form-range" min="0" max="800" step="1" value="0">
-          </div>
-        </div>
-        <!---->
-        <div class="row mb-1">
-          <div class="col-md-2 col-5">
-            <div class="input-group" style="position: relative;">
-              <div class="form-check form-switch">
-                <input id="rogner" class="form-check-input" type="checkbox" value="" data-mm-tip="Rogner la mosaïque selon le cadre.">
-                <label class="form-check-label" for="rogner">Rognage</label>
+          <!---->
+          <div class="row mb-1">
+            <div class="col-md-2 col-5">
+              <div class="input-group" style="position: relative;">
+                <div class="form-check form-switch">
+                  <input id="rogner" class="form-check-input" type="checkbox" value="" data-mm-tip="Rogner la mosaïque selon le cadre.">
+                  <label class="form-check-label" for="rogner">Rognage</label>
+                </div>
               </div>
             </div>
           </div>
         </div>
+        <div class="gap mb-2"></div>
         <!---->
         <div class="row mb-0">
           <div class="col-md-2 col-5">
@@ -394,7 +407,7 @@
             </div>
           </div>
           <div class="col ms-5">
-            <input id="anim2" type="range" class="form-range" min="100" max="5000" step="1" value="2500" style="transform: scaleX(-1);">
+            <input id="anim2" type="range" class="form-range" min="33" max="5000" step="1" value="2500" style="transform: scaleX(-1);">
           </div>
         </div>
         <div class="row mb-2 align-items-center">
@@ -425,11 +438,11 @@
         </div>
       </div>
         <div class="row mb-2" id="lockControls" style="display:none">
-          <div class="col-12 d-flex flex-wrap gap-2 align-items-center justify-content-between">
-            <small id="lockCount" aria-live="polite"></small>
-            <div class="d-flex flex-wrap gap-1">
-            <button id="lockAll" type="button" class="btn btn-sm btn-light">Tout verrouiller</button>
-            <button id="unlockAll" type="button" class="btn btn-sm btn-light">Tout déverrouiller</button>
+          <div class="col-12">
+            <div class="row g-1">
+              <div class="col-4 d-flex"><button id="lockAll" type="button" class="btn btn-sm btn-light w-100">Tout verrouiller</button></div>
+              <div class="col-4 d-flex"><button id="invertLocks" type="button" class="btn btn-sm btn-light w-100">Permuter</button></div>
+              <div class="col-4 d-flex"><button id="unlockAll" type="button" class="btn btn-sm btn-light w-100">Tout déverrouiller</button></div>
             </div>
           </div>
         </div>
@@ -439,7 +452,7 @@
             <button id="btnZoom" type="button" class="btn btn-sm btn-light w-100">Zoom</button>
           </div>
           <div class= "col-4">
-            <button id="btnMosaMagic" type="button" class="btn btn-sm btn-dark text-white w-100" data-mm-tip="Générer une nouvelle composition.">Magic</button>
+            <button id="btnMosaMagic" type="button" class="btn btn-sm btn-dark text-white w-100" data-mm-tip="Générer une nouvelle composition.">C'est magique !</button>
           </div>
           <div class="col-4 d-flex align-items-center justify-content-center">
                 <div class="form-check form-switch d-flex align-items-center gap-2 text-nowrap">
@@ -550,6 +563,6 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
 
-    <script src="script.js"></script>
+    <script src="script.js?v=20261206-symetrie-auto"></script>
 </body>
 </html>
