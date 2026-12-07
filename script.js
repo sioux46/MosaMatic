@@ -295,7 +295,7 @@ function refreshRules(){
 function generateRuleGrid(H,L,pieces,photographic,weighting){
  const {rules,errors}=parseRules($('#ruleText').val()||'');
  if(errors.length){$('#ruleStatus').text(errors.join(' ; '));return;}
- const active=pieces.filter((p,i)=>(photographic||$('#tilec'+(i+1)).prop('checked'))&&(!weighting||p.weight>0));
+ const active=pieces.filter(p=>!weighting||p.weight>0);
  const attempts=Math.max(2,Math.min(24,Math.floor(400000/(H*L))));
  let reason='';
  for(let attempt=0;attempt<attempts;attempt++){
@@ -331,7 +331,7 @@ function mutateGrid(H,L,pieces,photographic,weighting,percent){
  const enabled=$('#rulesEnabled').prop('checked');
  const parsed=enabled?parseRules($('#ruleText').val()||''):{rules:[],errors:[]};
  if(parsed.errors.length){status.text(parsed.errors.join(' ; '));return;}
- const active=pieces.filter((p,i)=>(photographic||$('#tilec'+(i+1)).prop('checked'))&&(!weighting||p.weight>0));
+ const active=pieces.filter(p=>!weighting||p.weight>0);
  const attempts=enabled?Math.max(2,Math.min(24,Math.floor(400000/(H*L)))):1;
  const fidelity=photographic?Number($('#photoFidelity').val())/100:0;
  for(let attempt=0;attempt<attempts;attempt++){
@@ -381,7 +381,7 @@ function generateSymmetricGrid(H,L,pieces,photographic,weighting,allowMutation){
  if(m?.importedPhoto&&!photographic&&$('#photoMode').prop('checked'))return fail('Recharge la photographie source.');
  const parsed=$('#rulesEnabled').prop('checked')?parseRules($('#ruleText').val()||''):{rules:[],errors:[]};
  if(parsed.errors.length)return fail(parsed.errors.join(' ; '));
- const orbit=p=>symmetryOrbit(p,H,L,mode), active=pieces.filter((p,i)=>(photographic||$('#tilec'+(i+1)).prop('checked'))&&(!weighting||p.weight>0));
+ const orbit=p=>symmetryOrbit(p,H,L,mode), active=pieces.filter(p=>!weighting||p.weight>0);
  const byKey=new Map(m?.H===H&&m?.L===L?[...m.pieces.values()].map(p=>[symmetryKey(p),p]):[]);
  const locked=new Map(lockedPieces.map(p=>[symmetryKey(p),p]));
  // Les verrouillages préexistants doivent déjà former des orbites compatibles.
@@ -458,9 +458,9 @@ function generateMosaicGrid(allowMutation=false) {
     const weighting = $('#weighting').prop('checked');
     if (weighting || photographic) {
         pieces.forEach((p, i) => {
-            // En mode photo, les switches de catégories contrôlent uniquement le rendu.
-            p.weight = (photographic || $('#tilec' + (i + 1)).prop('checked'))
-                ? (weighting ? Number($('#weight' + (i + 1)).val()) : 25) : 0;
+            // Les switches de catégories contrôlent uniquement le rendu,
+            // dans tous les modes ; seuls les poids régissent la génération.
+            p.weight = weighting ? Number($('#weight' + (i + 1)).val()) : 25;
         });
     }
 
@@ -576,11 +576,8 @@ function animationPlan(epoch,delay){
     if(rafId||canvasRAF){animationPlan(epoch,16);return;}
     animationCycle={epoch,start:performance.now(),generated:false};
     $('#submit').trigger('click');
-    if(animPhase==5)animPhase=1;
-    const phase=animPhase;
-    if(!animFlage)animPhase++;
-    animFlage=!animFlage;
-    if(!$('#symmetry').prop('checked')&&mutationPercent()===100&&!lockedPieces.length&&!$('#photoMode').prop('checked')&&!$('#rulesEnabled').prop('checked')) $('#tilec'+phase).trigger('click');
+    // Ne jamais modifier les switches de visibilité pendant l'animation.
+    // animPhase et animFlage restent disponibles pour les anciennes sauvegardes.
     // Même si une génération est refusée ou ne change rien, terminer le cycle.
     if(!rafId){animationCycle.generated=true;queueCanvas();}
   },Math.max(0,delay));
@@ -1159,6 +1156,17 @@ function canvasPieceColor(p,palette,mode,intensity,settings=null){
 function roundedCell(ctx,x,y,w,h,r,append=false){
  const [a,b,c,d]=r;if(!append)ctx.beginPath();ctx.moveTo(x+a,y);ctx.lineTo(x+w-b,y);ctx.quadraticCurveTo(x+w,y,x+w,y+b);ctx.lineTo(x+w,y+h-c);ctx.quadraticCurveTo(x+w,y+h,x+w-c,y+h);ctx.lineTo(x+d,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-d);ctx.lineTo(x,y+a);ctx.quadraticCurveTo(x,y,x+a,y);ctx.closePath();
 }
+// Les 1×1 isolées utilisent de vrais arcs de cercle, de 0 à 100 %.
+function roundedCircularCell(ctx,x,y,w,h,r,append=false){
+ const a=r[0];
+ if(!a){roundedCell(ctx,x,y,w,h,r,append);return;}
+ if(!append)ctx.beginPath();
+ ctx.moveTo(x+a,y);ctx.lineTo(x+w-a,y);
+ ctx.arc(x+w-a,y+a,a,-Math.PI/2,0);
+ ctx.lineTo(x+w,y+h-a);ctx.arc(x+w-a,y+h-a,a,0,Math.PI/2);
+ ctx.lineTo(x+a,y+h);ctx.arc(x+a,y+h-a,a,Math.PI/2,Math.PI);
+ ctx.lineTo(x,y+a);ctx.arc(x+a,y+a,a,Math.PI,3*Math.PI/2);ctx.closePath();
+}
 function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
  const m=canvasModel;if(!m)return;const {H,L,pieceGrid,pieces}=m;
  const val=id=>Number($('#'+id).val())||0, checked=id=>$('#'+id).prop('checked');
@@ -1210,42 +1218,57 @@ function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
      ctx.globalAlpha=1;
    }
  }
- const isVisible=p=>p.type!=='c0' && (visible[Number(p.type.slice(1))] || (!photoMode && renderedLocks.has(p.id)));
+ const isVisible=p=>p.type!=='c0' && visible[Number(p.type.slice(1))];
  const fusionTypes=[false,...[1,2,3,4].map(i=>fusion&&checked('fusion'+i))];
  const colors=new Map(), keys=new Map();for(const p of pieces.values()){
    if(opacity>0 && isVisible(p))colors.set(p.id,canvasPieceColor(p,palette,mode,intensity,colorSettings));
    // Fusion par catégorie, indépendamment de la couleur photographique.
    keys.set(p.id,fusionTypes[Number(p.type.slice(1))]?p.type:p.id);
  }
- const bw=cell*.45*val('borderSize')/100, rad=Math.min(cell/2,val('angle')*unit), border=$('#borderColor').val();
+ const angle=val('angle'), bw=cell*.45*val('borderSize')/100, rad=Math.min(cell/2,angle*unit), border=$('#borderColor').val();
+ // En SVG, réunir les sous-tracés jointifs avant de les pixelliser.
+ if(svg)svg.beginMosaic(opacity);
  for(let y=0;y<H;y++)for(let x=0;x<L;x++){
  const id=pieceGrid[y][x],p=pieces.get(id);if(!isVisible(p))continue;
- const k=keys.get(id), t=y===0||keys.get(pieceGrid[y-1][x])!==k, r=x===L-1||keys.get(pieceGrid[y][x+1])!==k,b=y===H-1||keys.get(pieceGrid[y+1][x])!==k,l=x===0||keys.get(pieceGrid[y][x-1])!==k;
- const xx=edgesX[x], yy=edgesY[y], w=edgesX[x+1]-xx, h=edgesY[y+1]-yy;
+ // En SVG, une pièce non fusionnée est tracée d'un seul tenant,
+ // sans aucune arête intermédiaire pour les 22, 21 et 12.
+ const wholePiece=!!svg&&!fusionTypes[Number(p.type.slice(1))];
+ if(wholePiece&&(x!==p.x||y!==p.y))continue;
+ const k=keys.get(id), t=wholePiece||y===0||keys.get(pieceGrid[y-1][x])!==k, r=wholePiece||x===L-1||keys.get(pieceGrid[y][x+1])!==k,b=wholePiece||y===H-1||keys.get(pieceGrid[y+1][x])!==k,l=wholePiece||x===0||keys.get(pieceGrid[y][x-1])!==k;
+ // Une 1×1 fusionnée conserve le tracé du groupe ; une 1×1 isolée
+ // utilise sa géométrie carrée exacte pour être circulaire à 100 %.
+ const singleRound=p.type==='c1'&&t&&r&&b&&l&&angle>0;
+ const xx=singleRound?offset+x*cell:edgesX[x], yy=singleRound?offset+y*cell:edgesY[y];
+ const w=singleRound?cell:edgesX[x+(wholePiece?p.w:1)]-xx, h=singleRound?cell:edgesY[y+(wholePiece?p.h:1)]-yy;
  if(w<=0||h<=0)continue;
- const cr=Math.min(rad,w/2,h/2), corners=[t&&l?cr:0,t&&r?cr:0,b&&r?cr:0,b&&l?cr:0];
+ const cr=singleRound?cell/2*Math.min(1,angle/100):Math.min(rad,w/2,h/2);
+ const corners=[t&&l?cr:0,t&&r?cr:0,b&&r?cr:0,b&&l?cr:0];
+ const drawCell=singleRound?roundedCircularCell:roundedCell;
  const bx=Math.min(bw,w*.45), by=Math.min(bw,h*.45);
  const iw=w-(l?bx:0)-(r?bx:0),ih=h-(t?by:0)-(b?by:0);
  const ix=xx+(l?bx:0),iy=yy+(t?by:0);
  const inner=corners.map(v=>Math.min(iw/2,ih/2,Math.max(0,v-bw)));
  if(bw>0&&(t||r||b||l)){
+   if(svg)svg.mosaicLayer('border');
    ctx.fillStyle=border;
    if(opacity<1){
      // Anneau uniquement : ne pas masquer la photo sous les pièces translucides.
-     roundedCell(ctx,xx,yy,w,h,corners);
-     roundedCell(ctx,ix,iy,iw,ih,inner,true);
+     drawCell(ctx,xx,yy,w,h,corners);
+     drawCell(ctx,ix,iy,iw,ih,inner,true);
      ctx.fill('evenodd');
-   }else if(corners.some(Boolean)){roundedCell(ctx,xx,yy,w,h,corners);ctx.fill();}
+   }else if(corners.some(Boolean)){drawCell(ctx,xx,yy,w,h,corners);ctx.fill();}
    else ctx.fillRect(xx,yy,w,h);
  }
  if(opacity>0){
-   ctx.globalAlpha=opacity;
+   if(svg)svg.mosaicLayer('fill');
+   ctx.globalAlpha=svg?1:opacity;
    ctx.fillStyle=colors.get(id);
-   if(inner.some(Boolean)){roundedCell(ctx,ix,iy,iw,ih,inner);ctx.fill();}
+   if(inner.some(Boolean)){drawCell(ctx,ix,iy,iw,ih,inner);ctx.fill();}
    else ctx.fillRect(ix,iy,iw,ih);
    ctx.globalAlpha=1;
  }
  }
+ if(svg)svg.endMosaic();
  if(checked('box')){ctx.strokeStyle=$('#boxColor').val();ctx.lineWidth=cell*gridLine/150;ctx.beginPath();for(let x=0;x<=L;x++){ctx.moveTo(edgesX[x],edgesY[0]);ctx.lineTo(edgesX[x],edgesY[H]);}for(let y=0;y<=H;y++){ctx.moveTo(edgesX[0],edgesY[y]);ctx.lineTo(edgesX[L],edgesY[y]);}ctx.stroke();}
  if(markers){ctx.strokeStyle='#f5c542';ctx.lineWidth=2;for(const [id,p] of renderedLocks){if(!isVisible(pieces.get(id)))continue;ctx.strokeRect(edgesX[p.x],edgesY[p.y],edgesX[p.x+p.w]-edgesX[p.x],edgesY[p.y+p.h]-edgesY[p.y]);if(cell>=12){ctx.font='12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🔒',offset+(p.x+p.w/2)*cell,offset+(p.y+p.h/2)*cell);}}}
  ctx.restore();if(!exporting)canvasGeometry={width,height,offset,cell,edgesX,edgesY};
@@ -1330,16 +1353,66 @@ function initLockDrag(){
 // Adaptateur vectoriel : mêmes opérations de dessin que le moteur Canvas.
 function createSVGContext(){
  const elements=[], defs=[];
- let path=[], groups=0;
+ let path=[], groups=0, mosaic=null;
  const num=n=>String(Number(n.toFixed(9)));
  const esc=v=>String(v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
  const cmd=(name,args)=>path.push(name+args.map(num).join(' '));
+ // Les cellules d'une même couleur forment un seul tracé composé par couche.
+ // Le moteur SVG ne lisse plus séparément leurs arêtes internes communes.
+ const collect=(ctx,d,rule,curved)=>{
+   const map=mosaic[mosaic.layer], color=ctx.fillStyle;
+   const key=JSON.stringify([color,rule]);
+   let batch=map.get(key);
+   if(!batch){batch={color,rule,curved:false,paths:[]};map.set(key,batch);}
+   batch.curved ||= curved;
+   batch.paths.push(d);
+ };
+ const emit=map=>{
+   for(const {color,rule,curved,paths} of map.values()){
+     elements.push(`<path d="${paths.join(' ')}" fill="${esc(color)}"${rule==='evenodd'?' fill-rule="evenodd"':''}${curved?'':' shape-rendering="crispEdges"'}/>`);
+   }
+ };
+ // Des tracés de couleurs différentes, même parfaitement jointifs, peuvent
+ // laisser apparaître le fond après anticrénelage (notamment dans Inkscape).
+ // Une sous-couche de traits de la couleur des pièces comble ces interstices.
+ // Le clip composé conserve le contour exact, les trous et les arrondis.
+ // L'opacité est appliquée une seule fois à l'ensemble des couleurs.
+ const emitJoinedFills=map=>{
+   if(map.size<=1){emit(map);return;}
+   const id='mm-fill-footprint';
+   const batches=[...map.values()].map(({color,paths},i)=>({color,d:paths.join(' '),id:'mm-fill-'+i}));
+   defs.push(`<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path d="${batches.map(b=>b.d).join(' ')}" clip-rule="nonzero"/></clipPath>`);
+   for(const b of batches)defs.push(`<path id="${b.id}" d="${b.d}" vector-effect="non-scaling-stroke"/>`);
+   elements.push(`<g clip-path="url(#${id})">`);
+   // Recouvrement dans les pixels de jonction, sous les couleurs d'origine.
+   for(const b of batches)elements.push(`<use xlink:href="#${b.id}" fill="none" stroke="${esc(b.color)}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`);
+   for(const b of batches)elements.push(`<use xlink:href="#${b.id}" fill="${esc(b.color)}"/>`);
+   elements.push('</g>');
+ };
  return {
    width:0,height:0,globalAlpha:1,fillStyle:'#000',strokeStyle:'#000',lineWidth:1,
    beginPath(){path=[];},moveTo(...a){cmd('M',a);},lineTo(...a){cmd('L',a);},
-   quadraticCurveTo(...a){cmd('Q',a);},closePath(){path.push('Z');},
-   fill(rule){elements.push(`<path d="${path.join(' ')}" fill="${esc(this.fillStyle)}" fill-opacity="${num(this.globalAlpha)}"${rule==='evenodd'?' fill-rule="evenodd"':''}/>`);},
-   fillRect(x,y,w,h){elements.push(`<rect x="${num(x)}" y="${num(y)}" width="${num(Number(num(x+w))-Number(num(x)))}" height="${num(Number(num(y+h))-Number(num(y)))}" fill="${esc(this.fillStyle)}" fill-opacity="${num(this.globalAlpha)}" shape-rendering="crispEdges"/>`);},
+   quadraticCurveTo(x1,y1,x,y){if(x1===x&&y1===y)cmd('L',[x,y]);else cmd('Q',[x1,y1,x,y]);},closePath(){path.push('Z');},
+   // Arcs de quart de cercle, précédés du point de départ par roundedCircularCell.
+   arc(x,y,r,start,end){cmd('A',[r,r,0,0,1,x+r*Math.cos(end),y+r*Math.sin(end)]);},
+   beginMosaic(opacity){mosaic={opacity,layer:'border',border:new Map(),fill:new Map()};},
+   mosaicLayer(layer){mosaic.layer=layer;},
+   endMosaic(){
+     emit(mosaic.border);
+     if(mosaic.fill.size){
+       if(mosaic.opacity<1)elements.push(`<g opacity="${num(mosaic.opacity)}">`);
+       emitJoinedFills(mosaic.fill);
+       if(mosaic.opacity<1)elements.push('</g>');
+     }
+     mosaic=null;
+   },
+   fill(rule){
+     if(mosaic){collect(this,path.join(' '),rule==='evenodd'?'evenodd':'nonzero',path.some(c=>c[0]==='Q'||c[0]==='A'));return;}
+     elements.push(`<path d="${path.join(' ')}" fill="${esc(this.fillStyle)}" fill-opacity="${num(this.globalAlpha)}"${rule==='evenodd'?' fill-rule="evenodd"':''}/>`);
+   },
+   fillRect(x,y,w,h){
+     if(mosaic){collect(this,`M${num(x)} ${num(y)} H${num(x+w)} V${num(y+h)} H${num(x)} Z`,'nonzero',false);return;}
+     elements.push(`<rect x="${num(x)}" y="${num(y)}" width="${num(Number(num(x+w))-Number(num(x)))}" height="${num(Number(num(y+h))-Number(num(y)))}" fill="${esc(this.fillStyle)}" fill-opacity="${num(this.globalAlpha)}" shape-rendering="crispEdges"/>`);},
    drawImage(img,sx,sy,sw,sh,x,y,w,h){
      const bitmap=document.createElement('canvas');
      const scale=Math.min(1,4096/Math.max(sw,sh));
@@ -1351,7 +1424,7 @@ function createSVGContext(){
    save(){elements.push('<g>');groups++;},
    clip(){const id='clip'+defs.length;defs.push(`<clipPath id="${id}"><path d="${path.join(' ')}"/></clipPath>`);elements.push(`<g clip-path="url(#${id})">`);groups++;},
    restore(){while(groups>0){elements.push('</g>');groups--;}},
-   serialize(){return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${num(this.width)}" height="${num(this.height)}" viewBox="0 0 ${num(this.width)} ${num(this.height)}">\n<defs>${defs.join('')}</defs>\n${elements.join('\n')}\n</svg>`;}
+   serialize(){return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${num(this.width)}" height="${num(this.height)}" viewBox="0 0 ${num(this.width)} ${num(this.height)}">\n<defs>${defs.join('')}</defs>\n${elements.join('\n')}\n</svg>`;}
  };
 }
 function exportSVG(){
