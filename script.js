@@ -364,7 +364,28 @@ function mutateGrid(H,L,pieces,photographic,weighting,percent){
  }
  status.text('Mutation impossible : composition conservée.');
 }
-function refreshSymmetry(){ $('#symmetryControls').toggle($('#symmetry').prop('checked')); $('#symmetryStatus').text(''); }
+function globalSymmetryActive(){return $('#symmetryEnabled').prop('checked')&&['vertical','horizontal','double','central','radial'].includes($('#symmetryMode').val());}
+// Migration des sauvegardes antérieures au menu « Aucune ».
+function savedGlobalSymmetryMode(fields){
+ if(fields.symmetry===false)return 'none';
+ return fields.symmetryMode===undefined?(fields.symmetry===true?'vertical':'none'):fields.symmetryMode;
+}
+function savedSymmetryEnabled(fields){
+ return typeof fields.symmetryEnabled==='boolean'?fields.symmetryEnabled:
+   ['vertical','horizontal','double','central','radial'].includes(savedGlobalSymmetryMode(fields))||['vertical','horizontal','double','central','radial'].includes(fields.localShapeSymmetry);
+}
+function refreshSymmetry(){
+ const enabled=$('#symmetryEnabled').prop('checked'), global=globalSymmetryActive();
+ $('#symmetryControls').toggle(enabled);$('#globalSymmetryControls').toggle(global);
+ $('#symmetryEnabled').attr('aria-expanded',String(enabled));
+ $('#symmetryStatus').text('');
+ refreshLocalOrientation();
+}
+function refreshLocalOrientation(){
+ const active=$('#symmetryEnabled').prop('checked')&&$('#localShapeSymmetry').val()!=='none';
+ $('#localOrientation').prop('disabled',!active);
+ $('#btnOrientationMagic').prop('disabled',!active||$('#localOrientation').val()!=='random');
+}
 function symmetryKey(p){return [p.x,p.y,p.w,p.h].join(',');}
 function symmetryOrbit(p,H,L,mode){
  const a={...p}, v=q=>({...q,x:L-q.x-q.w}), h=q=>({...q,y:H-q.y-q.h});
@@ -465,7 +486,7 @@ function generateMosaicGrid(allowMutation=false) {
     }
 
     $('#mutationStatus').text('');
-    if($('#symmetry').prop('checked'))return generateSymmetricGrid(H,L,pieces,photographic,weighting,allowMutation);
+    if(globalSymmetryActive())return generateSymmetricGrid(H,L,pieces,photographic,weighting,allowMutation);
     if(allowMutation && canvasModel?.H===H && canvasModel?.L===L && mutationPercent()<100){
       if(mutationPercent()===0)return;
       if(canvasModel.importedPhoto && !photographic && $('#photoMode').prop('checked')){ $('#mutationStatus').text('Recharge la photographie source pour effectuer une mutation.');return; }
@@ -676,7 +697,8 @@ function loadForm(name) {
   stopAnimation();
   $("#mutation").val(100);refreshMutation();
   $('#localShapeSymmetry').val('none');$('#localShapeVariant').val('opposed');
-  $("#symmetry").prop("checked",false);$("#symmetryMode").val("vertical");$("#symmetryColors").prop("checked",true);refreshSymmetry();
+  $('#localOrientation').val('uniform');$('#localOrientationSeed').val('1');
+  $("#symmetryEnabled").prop("checked",false);$("#symmetryMode").val("none");$("#symmetryColors").prop("checked",true);refreshSymmetry();
   $("#proportions,#square").prop("checked",false);
   syncDimensionLimit();
   ++photoRequest; photoImage=null; photoPalette=[];
@@ -704,6 +726,7 @@ function loadForm(name) {
 
   Object.keys(data).forEach(id => {
     if (/^(width|height)2?$/.test(id) || ["square","proportions","canvasMode"].includes(id)) return;
+    if (["symmetryEnabled","symmetry","symmetryMode"].includes(id)) return;
     if (id === "paletteSelect") return; // Les couleurs sauvegardées font foi.
     const input = document.getElementById(id);
     if (!input || input.type === "file") return;
@@ -716,6 +739,11 @@ function loadForm(name) {
     input.dispatchEvent(new Event('change'));
   });
 
+  // Anciennes sauvegardes de paramètres : déduire le switch commun.
+  $('#symmetryMode').val(savedGlobalSymmetryMode(data));
+  if(!$('#symmetryMode').val())$('#symmetryMode').val('none');
+  $('#symmetryEnabled').prop('checked',savedSymmetryEnabled(data));
+  refreshSymmetry();
   const w = Number(data.width ?? data.width2) || 5, h = Number(data.height ?? data.height2) || 5;
   $("#proportions").prop("checked",data.proportions === true);
   $("#square").prop("checked",data.proportions !== true && (data.square ?? true));
@@ -853,14 +881,25 @@ $(document).ready(function () {
     document.getElementById('frameControls').hidden = !this.checked;
     this.setAttribute('aria-expanded',String(this.checked));
   });
-  $('#symmetry,#symmetryMode,#symmetryColors').on('change',function(){
+  $('#symmetryEnabled,#symmetryMode,#symmetryColors').on('change',function(){
     refreshSymmetry();
-    if(this.id!=='symmetry' && $('#symmetry').prop('checked')) scheduleUpdate();
+    if((this.id==='symmetryMode'||this.id==='symmetryColors') && globalSymmetryActive()) scheduleUpdate();
     historyQueue();
   });refreshSymmetry();
+  $('#localShapeSymmetry,#localOrientation').on('change',refreshLocalOrientation);
+  $('#btnOrientationMagic').on('click',function(){
+    if(this.disabled)return;
+    const old=Number($('#localOrientationSeed').val())>>>0;
+    let next=(Math.random()*4294967296)>>>0;if(next===old)next=(old+1)>>>0;
+    $('#localOrientationSeed').val(String(next)).trigger('change');
+  });
   $('#mutation').on('input change',refreshMutation);refreshMutation();
   $(document).on('input change','#mosaicForm input:not(#frameControlsToggle), #mosaicForm select',queueCanvas);
-  $('#fusion').on('change',refreshFusionControls);
+  // Redessiner directement pour chaque switch, sans régénérer la composition.
+  $('#fusion,#fusion1,#fusion2,#fusion3,#fusion4').on('input change',function(){
+    if(this.id==='fusion')refreshFusionControls();
+    queueCanvas();
+  });
   refreshFusionControls();
   $('#photoMode').on('change',function(){refreshPhotoControls();historyQueue();});
   $('#photoBackground,#photoOpacity').on('input change',refreshPhotoControls);
@@ -1204,17 +1243,35 @@ function localShapeParts(mode,variant,t){
  for(let i=0;i<4;i++)add(boxes[i][0]+gap,boxes[i][1]+gap,size,size,masks[i],size*t,size*t);
  return parts;
 }
-// Quart d'ellipse exact, avec dégénérescence en segment si rayon nul.
-function traceLocalPart(ctx,p,x,y,w,h,inset){
+// Orientation locale stable : les quarts de tour portent sur le rectangle
+// normalisé, sans déplacer ni échanger les dimensions des pièces.
+function rotateLocalParts(parts){
+ return parts.map(p=>({x:1-p.y-p.h,y:p.x,w:p.h,h:p.w,mask:[p.mask[3],p.mask[0],p.mask[1],p.mask[2]],rx:p.ry,ry:p.rx}));
+}
+function localPieceOrientation(p,mode,seed){
+ if(mode==='alternate')return (Math.floor(p.x/p.w)+Math.floor(p.y/p.h))%2;
+ if(mode!=='random')return 0;
+ let n=(seed^Math.imul(p.x+1,0x9e3779b1)^Math.imul(p.y+1,0x85ebca77)^Math.imul(p.w+4*p.h,0xc2b2ae3d))>>>0;
+ n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b);
+ return (n^(n>>>16))&3;
+}
+// Géométrie commune aux tracés pleins et aux bords de fusion.
+function localPartGeometry(p,x,y,w,h,inset){
  const left=x+p.x*w+inset,top=y+p.y*h+inset;
  const pw=p.w*w-2*inset,ph=p.h*h-2*inset;
- if(pw<=0||ph<=0)return false;
+ if(pw<=0||ph<=0)return null;
  const right=left+pw,bottom=top+ph;
  const rx=p.mask.map(v=>v?Math.min(pw,Math.max(0,p.rx*w-inset)):0);
  const ry=p.mask.map(v=>v?Math.min(ph,Math.max(0,p.ry*h-inset)):0);
  // Des deux angles d'un même côté, la somme des rayons ne dépasse pas le côté.
  const f=Math.min(1,pw/(rx[0]+rx[1]||pw),pw/(rx[2]+rx[3]||pw),ph/(ry[0]+ry[3]||ph),ph/(ry[1]+ry[2]||ph));
  for(let i=0;i<4;i++){rx[i]*=f;ry[i]*=f;}
+ return {left,top,right,bottom,rx,ry};
+}
+// Quart d'ellipse exact, avec dégénérescence en segment si rayon nul.
+function traceLocalPart(ctx,p,x,y,w,h,inset){
+ const g=localPartGeometry(p,x,y,w,h,inset);if(!g)return false;
+ const {left,top,right,bottom,rx,ry}=g;
  const corner=(cx,cy,i,a,b,ex,ey)=>{
    if(rx[i]>0&&ry[i]>0)ctx.ellipse(cx,cy,rx[i],ry[i],0,a,b);else ctx.lineTo(ex,ey);
  };
@@ -1240,6 +1297,138 @@ function drawLocalShape(ctx,svg,parts,x,y,w,h,bw,border,color,opacity){
      if(traceLocalPart(ctx,p,x,y,w,h,inset))ctx.fill();ctx.globalAlpha=1;
    }
  }
+}
+// Fusion locale : seules les portions rectilignes réellement jointives
+// entre deux pièces distinctes de même catégorie perdent leur bord.
+// Les arcs, les contacts ponctuels et les coupes internes restent inchangés.
+const LOCAL_JOIN_EPS=1e-8;
+function localPartSides(g){
+ const {left:l,top:t,right:r,bottom:b,rx,ry}=g;
+ return [[t,l+rx[0],r-rx[1]],[r,t+ry[1],b-ry[2]],
+         [b,l+rx[3],r-rx[2]],[l,t+ry[0],b-ry[3]]];
+}
+function localSubtractIntervals(a,b,contacts){
+ const out=[];let start=a;
+ for(const [lo,hi] of contacts.sort((u,v)=>u[0]-v[0])){
+   if(hi<=start+LOCAL_JOIN_EPS)continue;
+   if(lo>start+LOCAL_JOIN_EPS)out.push([start,lo]);
+   start=Math.max(start,hi);
+ }
+ if(b>start+LOCAL_JOIN_EPS)out.push([start,b]);
+ return out;
+}
+function localFusionTemplate(parts,w,h){
+ const geometry=parts.map(p=>localPartGeometry(p,0,0,w,h,0));
+ const sides=geometry.map(localPartSides),cache=new Map();
+ return {geometry,sides,cache};
+}
+function localFusionPlan(template,p,m,orientationOf,templateFor){
+ const {x,y,w,h,type,id}=p,{H,L,pieceGrid,pieces}=m;
+ const neighbors=new Map();
+ const add=(xx,yy)=>{
+   if(xx<0||yy<0||xx>=L||yy>=H)return;
+   const q=pieces.get(pieceGrid[yy][xx]);
+   if(q&&q.id!==id&&q.type===type)neighbors.set(q.id,[q.x-x,q.y-y,orientationOf(q)]);
+ };
+ for(let i=0;i<w;i++){add(x+i,y-1);add(x+i,y+h);}
+ for(let i=0;i<h;i++){add(x-1,y+i);add(x+w,y+i);}
+ if(!neighbors.size)return null;
+ const offsets=[...neighbors.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const key=offsets.map(q=>q.join(',')).join(';');
+ if(template.cache.has(key))return template.cache.get(key);
+ let any=false;
+ const plans=template.sides.map(sides=>{
+   let joined=false;
+   const exposed=sides.map(([fixed,a,b],side)=>{
+     if(b-a<=LOCAL_JOIN_EPS)return [];
+     const contacts=[];
+     for(const [dx,dy,turn] of offsets)for(const other of templateFor(p,turn).sides){
+       const [of,oa,ob]=other[(side+2)%4];
+       const df=side%2?dx:dy,dt=side%2?dy:dx;
+       if(Math.abs(fixed-of-df)>LOCAL_JOIN_EPS)continue;
+       const lo=Math.max(a,oa+dt),hi=Math.min(b,ob+dt);
+       if(hi-lo>LOCAL_JOIN_EPS)contacts.push([lo,hi]);
+     }
+     if(contacts.length){joined=true;return localSubtractIntervals(a,b,contacts);}
+     return [[a,b]];
+   });
+   any ||= joined;
+   return joined?exposed:null;
+ });
+ const result=any?plans:null;template.cache.set(key,result);return result;
+}
+function traceLocalExposed(ctx,g,exposed,x,y,cell){
+ const {left:l,top:t,right:r,bottom:b,rx,ry}=g;
+ const sides=localPartSides(g);
+ const point=(xx,yy)=>[x+xx*cell,y+yy*cell];
+ for(let side=0;side<4;side++)for(const [a,b] of exposed[side]){
+   const fixed=sides[side][0];
+   ctx.moveTo(...(side%2?point(fixed,a):point(a,fixed)));
+   ctx.lineTo(...(side%2?point(fixed,b):point(b,fixed)));
+ }
+ const centers=[[l+rx[0],t+ry[0]],[r-rx[1],t+ry[1]],
+                [r-rx[2],b-ry[2]],[l+rx[3],b-ry[3]]];
+ const starts=[Math.PI,-Math.PI/2,0,Math.PI/2];
+ for(let i=0;i<4;i++)if(rx[i]>0&&ry[i]>0){
+   const [cx,cy]=centers[i],a=starts[i];
+   ctx.moveTo(...point(cx+rx[i]*Math.cos(a),cy+ry[i]*Math.sin(a)));
+   ctx.ellipse(...point(cx,cy),rx[i]*cell,ry[i]*cell,0,a,a+Math.PI/2);
+ }
+}
+function drawFusedLocalShape(ctx,svg,parts,p,m,template,batch,offset,cell,bw,border,color,opacity,orientationOf,templateFor){
+ const plan=localFusionPlan(template,p,m,orientationOf,templateFor);
+ const x=offset+p.x*cell,y=offset+p.y*cell,w=p.w*cell,h=p.h*cell;
+ if(!plan){drawLocalShape(ctx,svg,parts,x,y,w,h,bw,border,color,opacity);return;}
+ for(let i=0;i<parts.length;i++){
+   if(!plan[i]){drawLocalShape(ctx,svg,[parts[i]],x,y,w,h,bw,border,color,opacity);continue;}
+   // Remplir jusqu'à la véritable jonction, avec la couleur d'origine.
+   if(opacity>0){
+     if(svg)svg.mosaicLayer('fill');ctx.globalAlpha=svg?1:opacity;ctx.fillStyle=color;ctx.beginPath();
+     traceLocalPart(ctx,parts[i],x,y,w,h,0);ctx.fill();ctx.globalAlpha=1;
+   }
+ }
+ batch.items.push({p,plan});
+}
+function drawFusedLocalBorders(ctx,svg,batches,offset,cell,bw,border){
+ for(const batch of batches.values()){
+   const parts=batch.parts;
+   if(!batch.items.length)continue;
+   // Tous les sous-contours d'une catégorie ont les mêmes dimensions.
+   const {w,h}=batch.items[0].p;
+   const inset=Math.min(bw,.45*Math.min(parts[0].w*w*cell,parts[0].h*h*cell));
+   if(inset<=0)continue;
+   if(!svg)ctx.save();
+   ctx.beginPath();
+   for(const {p,plan} of batch.items)for(let i=0;i<parts.length;i++)if(plan[i])
+     traceLocalPart(ctx,parts[i],offset+p.x*cell,offset+p.y*cell,p.w*cell,p.h*cell,0);
+   // Le trait est centré sur le contour mais rogné à l'empreinte exacte.
+   // Ainsi aucun bord ne déborde dans les trous ou sur une autre catégorie.
+   if(svg)svg.beginLocalBorderClip();else ctx.clip();
+   ctx.beginPath();
+   for(const {p,plan} of batch.items)for(let i=0;i<parts.length;i++)if(plan[i])
+     traceLocalExposed(ctx,batch.template.geometry[i],plan[i],offset+p.x*cell,offset+p.y*cell,cell);
+   ctx.strokeStyle=border;ctx.lineWidth=2*inset;
+   if(svg)svg.endLocalBorderClip();else{
+     ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.restore();
+   }
+ }
+}
+// Retour sur les contacts réellement fusionnés (affichage uniquement, pas de sauvegarde).
+function updateLocalFusionStatus(fusion,localParts,bw,batches,enabled,visible,showGrid){
+ const el=document.getElementById('fusionStatus');if(!el)return;
+ const show=fusion&&!!localParts;
+ el.hidden=!show;
+ // Bootstrap d-block prévaut sur l'attribut hidden ; conserver un masquage effectif.
+ el.style.display=show?'':'none';
+ el.classList.toggle('d-block',show);
+ if(!show){if(el.textContent)el.textContent='';return;}
+ const names=['','11','22','21','12'];
+ const counts=[0,0,0,0,0];for(const batch of batches.values())counts[Number(batch.type.slice(1))]+=batch.items.length;
+ const status=bw<=0?'Fusion sans effet visible : Bords = 0.':names.slice(1).map((name,k)=>{
+   const i=k+1,n=counts[i];
+   return name+' : '+(!enabled[i]?'désactivée':!visible[i]?'masquée':n?n+' pièce'+(n>1?'s':''):'aucun contact');
+ }).join(' · ')+(showGrid?' — Joins peut recouvrir les jonctions.':'');
+ if(el.textContent!==status)el.textContent=status;
 }
 function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
  const m=canvasModel;if(!m)return;const {H,L,pieceGrid,pieces}=m;
@@ -1300,14 +1489,31 @@ function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
    keys.set(p.id,fusionTypes[Number(p.type.slice(1))]?p.type:p.id);
  }
  const angle=val('angle'), bw=cell*.45*val('borderSize')/100, rad=Math.min(cell/2,angle*unit), border=$('#borderColor').val();
- const localMode=$('#localShapeSymmetry').val(), localVariant=$('#localShapeVariant').val();
+ const localMode=$('#symmetryEnabled').prop('checked')?$('#localShapeSymmetry').val():'none', localVariant=$('#localShapeVariant').val();
  const localParts=angle>0&&['vertical','horizontal','double','central','radial'].includes(localMode)?localShapeParts(localMode,localVariant,Math.min(1,angle/100)):null;
+ const localFusionBatches=new Map(),localTemplates=new Map();
+ const orientationMode=$('#localOrientation').val(),orientationSeed=Number($('#localOrientationSeed').val())>>>0;
+ const orientationOf=p=>localPieceOrientation(p,orientationMode,orientationSeed);
+ const orientedParts=localParts?[localParts]:[];
+ if(localParts&&orientationMode!=='uniform')for(let i=1;i<4;i++)orientedParts.push(rotateLocalParts(orientedParts[i-1]));
+ const templateFor=(p,turn)=>{
+   const key=p.type+':'+turn;
+   if(!localTemplates.has(key))localTemplates.set(key,localFusionTemplate(orientedParts[turn],p.w,p.h));
+   return localTemplates.get(key);
+ };
  // En SVG, réunir les sous-tracés jointifs avant de les pixelliser.
  if(svg)svg.beginMosaic(opacity);
  for(let y=0;y<H;y++)for(let x=0;x<L;x++){
  const id=pieceGrid[y][x],p=pieces.get(id);if(!isVisible(p))continue;
- if(localParts&&!fusionTypes[Number(p.type.slice(1))]){
-   if(x===p.x&&y===p.y)drawLocalShape(ctx,svg,localParts,offset+x*cell,offset+y*cell,p.w*cell,p.h*cell,bw,border,colors.get(id),opacity);
+ if(localParts){
+   if(x===p.x&&y===p.y){
+     const turn=orientationOf(p),parts=orientedParts[turn];
+     if(bw>0&&fusionTypes[Number(p.type.slice(1))]){
+       const key=p.type+':'+turn;let batch=localFusionBatches.get(key);
+       if(!batch){batch={type:p.type,parts,template:templateFor(p,turn),items:[]};localFusionBatches.set(key,batch);}
+       drawFusedLocalShape(ctx,svg,parts,p,m,batch.template,batch,offset,cell,bw,border,colors.get(id),opacity,orientationOf,templateFor);
+     }else drawLocalShape(ctx,svg,parts,offset+x*cell,offset+y*cell,p.w*cell,p.h*cell,bw,border,colors.get(id),opacity);
+   }
    continue;
  }
  // En SVG, une pièce non fusionnée est tracée d'un seul tenant,
@@ -1349,6 +1555,8 @@ function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
  }
  }
  if(svg)svg.endMosaic();
+ if(localFusionBatches.size)drawFusedLocalBorders(ctx,svg,localFusionBatches,offset,cell,bw,border);
+ if(!exporting)updateLocalFusionStatus(fusion,localParts,bw,localFusionBatches,fusionTypes,visible,checked('box'));
  if(checked('box')){ctx.strokeStyle=$('#boxColor').val();ctx.lineWidth=cell*gridLine/150;ctx.beginPath();for(let x=0;x<=L;x++){ctx.moveTo(edgesX[x],edgesY[0]);ctx.lineTo(edgesX[x],edgesY[H]);}for(let y=0;y<=H;y++){ctx.moveTo(edgesX[0],edgesY[y]);ctx.lineTo(edgesX[L],edgesY[y]);}ctx.stroke();}
  if(markers){ctx.strokeStyle='#f5c542';ctx.lineWidth=2;for(const [id,p] of renderedLocks){if(!isVisible(pieces.get(id)))continue;ctx.strokeRect(edgesX[p.x],edgesY[p.y],edgesX[p.x+p.w]-edgesX[p.x],edgesY[p.y+p.h]-edgesY[p.y]);if(cell>=12){ctx.font='12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🔒',offset+(p.x+p.w/2)*cell,offset+(p.y+p.h/2)*cell);}}}
  ctx.restore();if(!exporting)canvasGeometry={width,height,offset,cell,edgesX,edgesY};
@@ -1373,7 +1581,7 @@ function lockSelectionContext(){
  const color=p=>canvasPieceColor(p,palette,mode,intensity);
  const symMode=$('#symmetryMode').val(),colors=$('#symmetryColors').prop('checked');
  const find=q=>{const a=m.pieces.get(m.pieceGrid[q.y]?.[q.x]);return a&&symmetryKey(a)===symmetryKey(q)&&a.type===q.type?a:null;};
- const symmetric=$('#symmetry').prop('checked')&&!(symMode==='radial'&&m.H!==m.L)&&[...m.pieces.values()].every(a=>symmetryOrbit(a,m.H,m.L,symMode).every(q=>{const b=find(q);return b&&(!colors||(a.shade===b.shade&&color(a)===color(b)));}));
+ const symmetric=globalSymmetryActive()&&!(symMode==='radial'&&m.H!==m.L)&&[...m.pieces.values()].every(a=>symmetryOrbit(a,m.H,m.L,symMode).every(q=>{const b=find(q);return b&&(!colors||(a.shade===b.shade&&color(a)===color(b)));}));
  return {visible,color,group:p=>symmetric?symmetryOrbit(p,m.H,m.L,symMode).map(find):[p]};
 }
 function applyLockSelection(pieces,lock){
@@ -1478,6 +1686,14 @@ function createSVGContext(){
    ellipse(x,y,rx,ry,rotation,start,end){cmd('A',[rx,ry,0,0,1,x+rx*Math.cos(end),y+ry*Math.sin(end)]);},
    beginMosaic(opacity){mosaic={opacity,layer:'border',border:new Map(),fill:new Map()};},
    mosaicLayer(layer){mosaic.layer=layer;},
+   beginLocalBorderClip(){
+     const id='mm-local-border-'+defs.length;
+     defs.push(`<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path d="${path.join(' ')}"/></clipPath>`);
+     elements.push(`<g clip-path="url(#${id})">`);
+   },
+   endLocalBorderClip(){
+     elements.push(`<path d="${path.join(' ')}" fill="none" stroke="${esc(this.strokeStyle)}" stroke-width="${num(this.lineWidth)}" stroke-linecap="round" stroke-linejoin="round"/></g>`);
+   },
    endMosaic(){
      emit(mosaic.border);
      if(mosaic.fill.size){
@@ -1708,10 +1924,11 @@ function validateMM(data){
  const fields={};
  document.querySelectorAll('#mosaicForm input:not([type=file]):not(#frameControlsToggle), #mosaicForm select, #mosaicForm textarea').forEach(el=>{
    if(!el.id||el.id==='anim')return;
-   const defaults={symmetry:false,symmetryMode:'vertical',symmetryColors:true,photoBackground:false,photoOpacity:'100',localShapeSymmetry:'none',localShapeVariant:'opposed'};
-   const v=Object.prototype.hasOwnProperty.call(defaults,el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?defaults[el.id]:el.id==='mutation'&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?'100':/^fusion[1-4]$/.test(el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?true:data.fields[el.id];
+   const defaults={symmetryEnabled:savedSymmetryEnabled(data.fields),symmetryMode:'none',symmetryColors:true,photoBackground:false,photoOpacity:'100',localShapeSymmetry:'none',localShapeVariant:'opposed',localOrientation:'uniform',localOrientationSeed:'1'};
+   const v=el.id==='symmetryMode'?savedGlobalSymmetryMode(data.fields):Object.prototype.hasOwnProperty.call(defaults,el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?defaults[el.id]:el.id==='mutation'&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?'100':/^fusion[1-4]$/.test(el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?true:data.fields[el.id];
    if(el.type==='checkbox'){if(typeof v!=='boolean')fail();}
    else if(typeof v!=='string')fail();
+   else if(el.id==='localOrientationSeed'){if(!/^\d{1,10}$/.test(v)||Number(v)>4294967295)fail();}
    else if(el.type==='color'){if(!hex(v))fail();}
    else if(el.type==='range'||el.type==='number'){
      if(!v.trim()||!Number.isFinite(Number(v))||Number(v)<Number(el.min)||Number(v)>Number(el.max))fail();

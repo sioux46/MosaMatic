@@ -139,6 +139,7 @@
               <label class="form-check-label" for="fusion4">1×2</label>
             </div>
           </div>
+          <small id="fusionStatus" class="d-block text-muted mt-1" role="status" aria-live="polite" hidden></small>
         </div>
         <!-- Pondération des pièces -->
         <div class="row mt-3 mb-2">
@@ -224,30 +225,6 @@
             <input id="angle2" type="range" class="form-range" min="0" max="100" step="1" value="0">
           </div>
         </div>
-        <!-- Symétrie locale : géométrie des pièces -->
-        <div class="row mb-2">
-          <div class="col-12">
-            <div class="input-group input-group-sm mb-1">
-              <label class="input-group-text" for="localShapeSymmetry">Symétrie locale</label>
-              <select id="localShapeSymmetry" class="form-select" data-mm-tip="Transformer le contour des pièces sans modifier leur position.">
-                <option value="none">Aucune</option>
-                <option value="vertical">Miroir gauche/droite</option>
-                <option value="horizontal">Miroir haut/bas</option>
-                <option value="double">Double miroir</option>
-                <option value="central">Symétrie centrale</option>
-                <option value="radial">Symétrie radiale</option>
-              </select>
-            </div>
-            <div class="input-group input-group-sm">
-              <label class="input-group-text" for="localShapeVariant">Forme</label>
-              <select id="localShapeVariant" class="form-select">
-                <option value="opposed">A — Retournée</option>
-                <option value="staggered">B — Tête-bêche</option>
-              </select>
-            </div>
-            <small class="text-muted">Intensité : Angles. Pièces non fusionnées.</small>
-          </div>
-        </div>
         <!--                   Bords  -->
         <div class="row mb-2">
           <div class="col-5">
@@ -329,15 +306,57 @@
         </div>
         <div class="gap mb-2"></div>
         <div class="form-check form-switch mb-2">
-          <input id="symmetry" class="form-check-input" type="checkbox" data-mm-tip="Imposer une symétrie lors de la prochaine génération.">
-          <label class="form-check-label" for="symmetry">Symétrie</label>
+          <input id="symmetryEnabled" class="form-check-input" type="checkbox" aria-controls="symmetryControls" aria-expanded="false" data-mm-tip="Activer les réglages de symétrie globale et locale.">
+          <label class="form-check-label" for="symmetryEnabled">Symétrie</label>
         </div>
         <div id="symmetryControls" class="mb-2" style="display:none">
-          <select id="symmetryMode" class="form-select form-select-sm mb-2" aria-label="Type de symétrie">
-            <option value="vertical">Miroir gauche/droite</option><option value="horizontal">Miroir haut/bas</option><option value="double">Double miroir</option><option value="central">Symétrie centrale</option><option value="radial">Symétrie radiale (carré)</option>
-          </select>
+          <div class="input-group input-group-sm mb-1">
+            <label class="input-group-text" for="symmetryMode">Symétrie globale</label>
+            <select id="symmetryMode" class="form-select" data-mm-tip="Imposer une symétrie à la composition.">
+              <option value="none">Aucune</option>
+              <option value="vertical">Miroir gauche/droite</option>
+              <option value="horizontal">Miroir haut/bas</option>
+              <option value="double">Double miroir</option>
+              <option value="central">Symétrie centrale</option>
+              <option value="radial">Symétrie radiale (carré)</option>
+            </select>
+          </div>
+          <div id="globalSymmetryControls" style="display:none">
           <div class="form-check"><input id="symmetryColors" class="form-check-input" type="checkbox" checked><label class="form-check-label" for="symmetryColors">Symétrie des couleurs et nuances</label></div>
           <small id="symmetryStatus" role="status" aria-live="polite"></small>
+          </div>
+          <!-- Symétrie locale : géométrie des pièces -->
+          <div class="border-top pt-2 mt-2">
+            <div class="input-group input-group-sm mb-1">
+              <label class="input-group-text" for="localShapeSymmetry">Symétrie locale</label>
+              <select id="localShapeSymmetry" class="form-select" data-mm-tip="Transformer le contour des pièces sans modifier leur position.">
+                <option value="none">Aucune</option>
+                <option value="vertical">Miroir gauche/droite</option>
+                <option value="horizontal">Miroir haut/bas</option>
+                <option value="double">Double miroir</option>
+                <option value="central">Symétrie centrale</option>
+                <option value="radial">Symétrie radiale</option>
+              </select>
+            </div>
+            <div class="input-group input-group-sm">
+              <label class="input-group-text" for="localShapeVariant">Forme</label>
+              <select id="localShapeVariant" class="form-select">
+                <option value="opposed">A — Retournée</option>
+                <option value="staggered">B — Tête-bêche</option>
+              </select>
+            </div>
+            <div class="input-group input-group-sm mt-1">
+              <label class="input-group-text" for="localOrientation">Orientation</label>
+              <select id="localOrientation" class="form-select">
+                <option value="uniform">Uniforme</option>
+                <option value="alternate">Alternée (0° / 90°)</option>
+                <option value="random">Aléatoire (quarts de tour)</option>
+              </select>
+            </div>
+            <input id="localOrientationSeed" type="hidden" value="1">
+            <button type="button" id="btnOrientationMagic" class="btn btn-outline-secondary btn-sm w-100 mt-1">Magic orientation</button>
+            <small class="text-muted">Intensité : Angles. Fusion : suppression des bords réellement communs.</small>
+          </div>
         </div>
         <div class="gap mb-2"></div>
         <!-- Mode photographique -->
@@ -587,6 +606,6 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
 
-    <script src="script.js?v=20261207-local-shape-v2"></script>
+    <script src="script.js?v=20261208-orientations-locales"></script>
 </body>
 </html>
