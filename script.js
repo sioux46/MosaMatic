@@ -675,6 +675,7 @@ function loadForm(name) {
   }
   stopAnimation();
   $("#mutation").val(100);refreshMutation();
+  $('#localShapeSymmetry').val('none');$('#localShapeVariant').val('opposed');
   $("#symmetry").prop("checked",false);$("#symmetryMode").val("vertical");$("#symmetryColors").prop("checked",true);refreshSymmetry();
   $("#proportions,#square").prop("checked",false);
   syncDimensionLimit();
@@ -1167,6 +1168,79 @@ function roundedCircularCell(ctx,x,y,w,h,r,append=false){
  ctx.lineTo(x+a,y+h);ctx.arc(x+a,y+h-a,a,Math.PI/2,Math.PI);
  ctx.lineTo(x,y+a);ctx.arc(x+a,y+a,a,Math.PI,3*Math.PI/2);ctx.closePath();
 }
+// Formes locales : sous-contours vectoriels dans le rectangle de la pièce.
+// Coordonnées normalisées ; les deux miroirs utilisent de vrais demi-cercles
+// pour les pièces carrées, et des demi-ellipses pour les rectangulaires.
+function localShapeParts(mode,variant,t){
+ const mix=(a,b)=>a+(b-a)*t;
+ const staggered=variant==='staggered';
+ const parts=[];
+ const add=(x,y,w,h,mask,rx,ry)=>parts.push({x,y,w,h,mask,rx,ry});
+ const transpose=()=>parts.map(p=>({x:p.y,y:p.x,w:p.h,h:p.w,mask:[p.mask[0],p.mask[3],p.mask[2],p.mask[1]],rx:p.ry,ry:p.rx}));
+ if(mode==='vertical'||mode==='horizontal'){
+   if(!staggered){
+     add(0,0,.5,1,[0,1,1,0],.5*t,.5*t);
+     add(.5,0,.5,1,[1,0,0,1],.5*t,.5*t);
+   }else{
+     const w=mix(1,.25);
+     add(mix(0,.25),0,w,.5,[1,0,0,1],w*t,.25*t);
+     add(1-mix(0,.25)-w,.5,w,.5,[0,1,1,0],w*t,.25*t);
+   }
+   return mode==='horizontal'?transpose():parts;
+ }
+ if(mode==='central'){
+   // Deux demi-disques opposés par rotation de 180°, sur la diagonale.
+   const w=mix(.5,staggered?.35:.5),h=mix(1,staggered?.175:.25);
+   const x=mix(0,staggered?.075:0),y=mix(0,staggered?.2:.125);
+   add(x,y,w,h,[1,1,0,0],w*t/2,h*t);
+   add(1-x-w,1-y-h,w,h,[0,0,1,1],w*t/2,h*t);
+   return parts;
+ }
+ // Quatre secteurs. Double miroir : angles arrondis vers le centre.
+ // Radiale : les angles arrondis tournent de 90° d'un secteur au suivant.
+ const boxes=[[0,0],[.5,0],[.5,.5],[0,.5]];
+ const masks=mode==='double'?[[0,0,1,0],[0,0,0,1],[1,0,0,0],[0,1,0,0]]:[[0,1,0,0],[0,0,1,0],[0,0,0,1],[1,0,0,0]];
+ const size=staggered?mix(.5,.3):.5, gap=(.5-size)/2;
+ for(let i=0;i<4;i++)add(boxes[i][0]+gap,boxes[i][1]+gap,size,size,masks[i],size*t,size*t);
+ return parts;
+}
+// Quart d'ellipse exact, avec dégénérescence en segment si rayon nul.
+function traceLocalPart(ctx,p,x,y,w,h,inset){
+ const left=x+p.x*w+inset,top=y+p.y*h+inset;
+ const pw=p.w*w-2*inset,ph=p.h*h-2*inset;
+ if(pw<=0||ph<=0)return false;
+ const right=left+pw,bottom=top+ph;
+ const rx=p.mask.map(v=>v?Math.min(pw,Math.max(0,p.rx*w-inset)):0);
+ const ry=p.mask.map(v=>v?Math.min(ph,Math.max(0,p.ry*h-inset)):0);
+ // Des deux angles d'un même côté, la somme des rayons ne dépasse pas le côté.
+ const f=Math.min(1,pw/(rx[0]+rx[1]||pw),pw/(rx[2]+rx[3]||pw),ph/(ry[0]+ry[3]||ph),ph/(ry[1]+ry[2]||ph));
+ for(let i=0;i<4;i++){rx[i]*=f;ry[i]*=f;}
+ const corner=(cx,cy,i,a,b,ex,ey)=>{
+   if(rx[i]>0&&ry[i]>0)ctx.ellipse(cx,cy,rx[i],ry[i],0,a,b);else ctx.lineTo(ex,ey);
+ };
+ ctx.moveTo(left+rx[0],top);ctx.lineTo(right-rx[1],top);
+ corner(right-rx[1],top+ry[1],1,-Math.PI/2,0,right,top+ry[1]);
+ ctx.lineTo(right,bottom-ry[2]);corner(right-rx[2],bottom-ry[2],2,0,Math.PI/2,right-rx[2],bottom);
+ ctx.lineTo(left+rx[3],bottom);corner(left+rx[3],bottom-ry[3],3,Math.PI/2,Math.PI,left,bottom-ry[3]);
+ ctx.lineTo(left,top+ry[0]);corner(left+rx[0],top+ry[0],0,Math.PI,3*Math.PI/2,left+rx[0],top);ctx.closePath();
+ return true;
+}
+function drawLocalShape(ctx,svg,parts,x,y,w,h,bw,border,color,opacity){
+ // Chaque sous-forme conserve ses propres bords, y compris au niveau de la coupe.
+ // Limiter le bord pour que les petites sous-formes ne disparaissent pas.
+ for(const p of parts){
+   const inset=Math.min(bw,.45*Math.min(p.w*w,p.h*h));
+   if(inset>0){
+     if(svg)svg.mosaicLayer('border');ctx.fillStyle=border;ctx.beginPath();
+     traceLocalPart(ctx,p,x,y,w,h,0);
+     if(opacity<1){traceLocalPart(ctx,p,x,y,w,h,inset);ctx.fill('evenodd');}else ctx.fill();
+   }
+   if(opacity>0){
+     if(svg)svg.mosaicLayer('fill');ctx.globalAlpha=svg?1:opacity;ctx.fillStyle=color;ctx.beginPath();
+     if(traceLocalPart(ctx,p,x,y,w,h,inset))ctx.fill();ctx.globalAlpha=1;
+   }
+ }
+}
 function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
  const m=canvasModel;if(!m)return;const {H,L,pieceGrid,pieces}=m;
  const val=id=>Number($('#'+id).val())||0, checked=id=>$('#'+id).prop('checked');
@@ -1226,10 +1300,16 @@ function drawCanvas(c,markers,exporting,resolution=2048,svg=null){
    keys.set(p.id,fusionTypes[Number(p.type.slice(1))]?p.type:p.id);
  }
  const angle=val('angle'), bw=cell*.45*val('borderSize')/100, rad=Math.min(cell/2,angle*unit), border=$('#borderColor').val();
+ const localMode=$('#localShapeSymmetry').val(), localVariant=$('#localShapeVariant').val();
+ const localParts=angle>0&&['vertical','horizontal','double','central','radial'].includes(localMode)?localShapeParts(localMode,localVariant,Math.min(1,angle/100)):null;
  // En SVG, réunir les sous-tracés jointifs avant de les pixelliser.
  if(svg)svg.beginMosaic(opacity);
  for(let y=0;y<H;y++)for(let x=0;x<L;x++){
  const id=pieceGrid[y][x],p=pieces.get(id);if(!isVisible(p))continue;
+ if(localParts&&!fusionTypes[Number(p.type.slice(1))]){
+   if(x===p.x&&y===p.y)drawLocalShape(ctx,svg,localParts,offset+x*cell,offset+y*cell,p.w*cell,p.h*cell,bw,border,colors.get(id),opacity);
+   continue;
+ }
  // En SVG, une pièce non fusionnée est tracée d'un seul tenant,
  // sans aucune arête intermédiaire pour les 22, 21 et 12.
  const wholePiece=!!svg&&!fusionTypes[Number(p.type.slice(1))];
@@ -1395,6 +1475,7 @@ function createSVGContext(){
    quadraticCurveTo(x1,y1,x,y){if(x1===x&&y1===y)cmd('L',[x,y]);else cmd('Q',[x1,y1,x,y]);},closePath(){path.push('Z');},
    // Arcs de quart de cercle, précédés du point de départ par roundedCircularCell.
    arc(x,y,r,start,end){cmd('A',[r,r,0,0,1,x+r*Math.cos(end),y+r*Math.sin(end)]);},
+   ellipse(x,y,rx,ry,rotation,start,end){cmd('A',[rx,ry,0,0,1,x+rx*Math.cos(end),y+ry*Math.sin(end)]);},
    beginMosaic(opacity){mosaic={opacity,layer:'border',border:new Map(),fill:new Map()};},
    mosaicLayer(layer){mosaic.layer=layer;},
    endMosaic(){
@@ -1627,7 +1708,7 @@ function validateMM(data){
  const fields={};
  document.querySelectorAll('#mosaicForm input:not([type=file]):not(#frameControlsToggle), #mosaicForm select, #mosaicForm textarea').forEach(el=>{
    if(!el.id||el.id==='anim')return;
-   const defaults={symmetry:false,symmetryMode:'vertical',symmetryColors:true,photoBackground:false,photoOpacity:'100'};
+   const defaults={symmetry:false,symmetryMode:'vertical',symmetryColors:true,photoBackground:false,photoOpacity:'100',localShapeSymmetry:'none',localShapeVariant:'opposed'};
    const v=Object.prototype.hasOwnProperty.call(defaults,el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?defaults[el.id]:el.id==='mutation'&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?'100':/^fusion[1-4]$/.test(el.id)&&!Object.prototype.hasOwnProperty.call(data.fields,el.id)?true:data.fields[el.id];
    if(el.type==='checkbox'){if(typeof v!=='boolean')fail();}
    else if(typeof v!=='string')fail();

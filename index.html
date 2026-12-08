@@ -224,6 +224,30 @@
             <input id="angle2" type="range" class="form-range" min="0" max="100" step="1" value="0">
           </div>
         </div>
+        <!-- Symétrie locale : géométrie des pièces -->
+        <div class="row mb-2">
+          <div class="col-12">
+            <div class="input-group input-group-sm mb-1">
+              <label class="input-group-text" for="localShapeSymmetry">Symétrie locale</label>
+              <select id="localShapeSymmetry" class="form-select" data-mm-tip="Transformer le contour des pièces sans modifier leur position.">
+                <option value="none">Aucune</option>
+                <option value="vertical">Miroir gauche/droite</option>
+                <option value="horizontal">Miroir haut/bas</option>
+                <option value="double">Double miroir</option>
+                <option value="central">Symétrie centrale</option>
+                <option value="radial">Symétrie radiale</option>
+              </select>
+            </div>
+            <div class="input-group input-group-sm">
+              <label class="input-group-text" for="localShapeVariant">Forme</label>
+              <select id="localShapeVariant" class="form-select">
+                <option value="opposed">A — Retournée</option>
+                <option value="staggered">B — Tête-bêche</option>
+              </select>
+            </div>
+            <small class="text-muted">Intensité : Angles. Pièces non fusionnées.</small>
+          </div>
+        </div>
         <!--                   Bords  -->
         <div class="row mb-2">
           <div class="col-5">
@@ -563,6 +587,6 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
 
-    <script src="script.js?v=20261207-svg-jonctions-couleurs"></script>
+    <script src="script.js?v=20261207-local-shape-v2"></script>
 </body>
 </html>
